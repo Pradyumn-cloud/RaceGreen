@@ -188,14 +188,16 @@ replacement available only as an explicit operation.
 
 ### 8. Use positional run IDs everywhere
 
-**Problem:** Some operator-facing text and examples still use `--run-id`, while
-the winner, report, event, and run-inspection commands take a positional run ID.
+**Problem:** The README and `docs/agent.md` examples have been corrected, but
+the CLI-generated `next_step` still prints `winner show --run-id` and
+`winner branch --run-id`. The winner, report, event, and run-inspection commands
+take a positional run ID.
 
 **Impact:** Operators copy a command that fails or is inconsistent with the CLI
 help.
 
-**Proposed change:** Standardize examples and generated next-step messages on
-the positional form:
+**Proposed change:** Standardize generated next-step messages on the positional
+form:
 
 ```bash
 racegreen winner show <run-id>
@@ -219,6 +221,10 @@ name is derived from the run ID as `racegreen/<run-id>`.
 
 **Impact:** Operators may pass an unsupported option or look for the wrong branch
 name.
+
+**Status:** The README and `docs/agent.md` now show the supported positional
+command and the derived branch name. Keep the documentation synchronized if a
+custom `--branch` option is added.
 
 **Proposed change:** Document the derived branch name and the optional
 `--repository` argument. Add a `--branch` option only if custom naming is
