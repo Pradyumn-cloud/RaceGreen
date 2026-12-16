@@ -312,15 +312,15 @@ The race automatically exports a reviewable winner patch and evidence unless
 `--require-approval` is set. Integration is a separate, re-checked operation:
 
 ```bash
-uv run racegreen winner show --run-id RUN_ID
-uv run racegreen winner export --run-id RUN_ID --output winner.patch
-uv run racegreen winner branch --run-id RUN_ID --branch racegreen/winner
-uv run racegreen winner apply --run-id RUN_ID
+uv run racegreen winner show RUN_ID
+uv run racegreen winner export RUN_ID --output winner.patch
+uv run racegreen winner branch RUN_ID --repository /path/to/repository
+uv run racegreen winner apply RUN_ID --repository /path/to/repository
 ```
 
-`winner apply` refuses a target whose state changed since the captured base
-commit and defaults to a reviewable patch or branch rather than modifying the
-user's current branch.
+`winner branch` creates the branch `racegreen/RUN_ID`. `winner apply` refuses a
+target whose state changed since the captured base commit and defaults to a
+reviewable patch or branch rather than modifying the user's current branch.
 
 An external agent command can replace the built-in provider loop:
 

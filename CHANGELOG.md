@@ -28,7 +28,8 @@
 
 ### Changed
 
-- Python support is `>=3.12`; pytest is allowed below 10.
+- Python support is `>=3.12`; the development test runner requires
+  `pytest>=9.0.3,<10`.
 - Local providers default to one concurrent agent.
 - Verification rejects missing JUnit output, new baseline failures, clone or
   checkout failures, and patch application mismatches. When the base commit
@@ -58,3 +59,5 @@
   later cleanup to retry, and refuses to delete branches not owned by the run.
 - Docker verification mounts only the disposable checkout and defaults to
   `--network none`.
+- The development test dependency now requires `pytest>=9.0.3` to address
+  `PYSEC-2026-1845`; the previous `pytest 8.4.2` pin is no longer accepted.

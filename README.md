@@ -1,5 +1,7 @@
 # RaceGreen
 
+**Verification-first coding-agent races for real repositories.**
+
 RaceGreen runs one or more coding agents against the same task in isolated Git
 worktrees. Every submitted patch is frozen, hashed, applied in a disposable
 clone, and checked against the repository's full test suite. A candidate becomes
@@ -628,7 +630,8 @@ uv run mypy src/racegreen
 ```
 
 The repository CI also runs the offline demo, coverage, secret scanning, and
-dependency audit. Do not commit generated `.bench` results, local databases,
+dependency audit. The development dependency group requires `pytest>=9.0.3` for
+`PYSEC-2026-1845`. Do not commit generated `.bench` results, local databases,
 credentials, or provider response recordings.
 
 ## License
