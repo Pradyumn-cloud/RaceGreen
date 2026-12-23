@@ -35,6 +35,8 @@ const COMMON_EVENT_TYPES = [
   "arbiter.policy_decision",
   "verification_started",
   "verification_finished",
+  "selection_finished",
+  "selection_fallback",
 ];
 
 const state = {

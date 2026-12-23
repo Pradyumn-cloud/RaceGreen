@@ -179,6 +179,11 @@ def race(
         "--verification-command",
         help="Full-suite command as whitespace-separated arguments; no shell is used.",
     ),
+    selection: bool = typer.Option(
+        False,
+        "--selection",
+        help="Enable conservative advisory pytest selection; full-suite confirmation is still required.",
+    ),
     max_full_suite_runs: int | None = typer.Option(None, min=1),
     max_changed_files: int | None = typer.Option(None, "--max-changed-files", min=1),
     max_changed_lines: int | None = typer.Option(None, "--max-changed-lines", min=1),
@@ -297,6 +302,8 @@ def race(
         repo_verification = repo_config.get("verification_command")
         configured_verification = repo_verification if isinstance(repo_verification, str) else None
 
+    configured_selection = selection or bool(repo_config.get("selection", False))
+
     configured_full_runs = max_full_suite_runs
     if configured_full_runs is None:
         repo_full_runs = repo_config.get("max_full_suite_runs")
@@ -357,7 +364,7 @@ def race(
     verification_config = VerificationConfig(
         full_suite_command=command,
         test_command=list(command),
-        use_selection=False,
+        use_selection=configured_selection,
         max_full_suite_runs_per_run=configured_full_runs,
         max_changed_files=configured_changed_files,
         max_changed_lines=configured_changed_lines,
@@ -419,6 +426,7 @@ def race(
                     "consensus_quorum": configured_quorum,
                     "verification_command": command,
                     "verification_command_available": command_ready,
+                    "selection": configured_selection,
                     "provider_ready": provider_ready,
                     "external_agent": configured_external,
                     "external_agent_available": external_ready,

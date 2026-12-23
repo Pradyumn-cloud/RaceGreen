@@ -289,6 +289,14 @@ rotation. `--hedge-delay` staggers agent starts without changing verification.
 Press `Ctrl+C` to request cancellation; the process tree is terminated and late
 candidates are rejected.
 
+`--selection` (off by default; also configurable as `selection: true` in repo
+config) enables conservative, advisory pytest selection: changed Python modules
+are mapped to test files via mirrored paths and static import analysis, with a
+full-suite fallback for any config, dependency, test-file, unmapped, unsafe, or
+cost-gated change. Selected tests are only an advisory signal — a failure there
+broadens verification rather than rejecting a candidate, and full-suite
+confirmation is still mandatory.
+
 A successful candidate always requires configured full-suite confirmation;
 selected tests, agent claims, or model review cannot declare a winner by
 themselves. Verification rejects missing JUnit output, new failures relative to
@@ -528,9 +536,14 @@ uv run python scripts/analyze_results.py \
 ```
 
 Analysis reports metrics per arm, bootstrap confidence intervals, false-winner
-counts, full-suite runs avoided, and a single-agent comparison. Held-out tests
-are applied to a fresh repository only after a winner is confirmed, so a
-visible-suite pass is not counted as a resolved task.
+counts, an attributed breakdown of skipped full-suite runs
+(`cancelled_after_winner`, `rejected_before_full`, `not_submitted`), advisory
+selection events, and a single-agent comparison. Held-out tests are applied to a
+fresh repository only after a winner is confirmed, so a visible-suite pass is
+not counted as a resolved task. The `task_result_schema: 2` record format
+replaces the older ambiguous `full_suite_runs_avoided` aggregate with this
+breakdown; older JSONL files do not contain the breakdown and cannot be
+retroactively attributed.
 
 Replay recorded candidate responses:
 

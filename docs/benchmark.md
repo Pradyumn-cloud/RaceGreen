@@ -41,7 +41,10 @@ the complete suite passes (P2P). It never treats a changed failure as
 acceptable.
 
 `scripts/analyze_results.py` summarizes fake or real JSONL data. Selected tests
-are advisory; a future winner still requires full-suite confirmation.
+are advisory only: they never reject a candidate or declare a winner, and every
+candidate still requires full-suite confirmation. Analysis tags the measurement
+mode (`oracle-replay`, `provider`, or `unknown`) so replay results cannot be
+presented as model-quality or speed results.
 
 The protocol strata are: easy, medium, hard, flaky, unrelated pre-existing
 failure, and broad-change. Tasks 1–18 are the development split and the
@@ -52,42 +55,55 @@ deterministic bootstrap confidence intervals, per-stratum rates, and a
 solved-by-time curve. Provider cost and regret against the fastest resolved
 task are not yet reported by the offline replay harness.
 
-## Development-split replay result
+## Development-split replay result (historical, withdrawn aggregate)
 
-The final development-split replay is stored at `.bench/pipeline-dev-final.jsonl`
-and can be reproduced with:
+The earlier development-split replay is stored at `.bench/pipeline-dev-final.jsonl`
+(192 records: 24 development tasks across eight arms, including 144 repair
+records and 48 controls). Every arm resolved all 18 repair tasks per arm
+(`resolved_rate = 1.0`, bootstrap 95% CI `[1.0, 1.0]`) with
+`false_winner_rate = 0.0`, and the overall median duration was 10.98 seconds.
+
+That result validates the pipeline, event, confirmation, and arbitration
+protocols against checked-in oracle and control patches. It is an
+`offline-replay`/`oracle-replay` run with **no model inference or provider
+latency**: `false_winner_rate = 0.0` is a pipeline check, **not** a model-quality
+measurement, and the arm medians are **not** a speed result. In particular, the
+`racegreen` median was 11.67 seconds versus 10.70 seconds for `single`
+(`+0.97` seconds); no speed gain is demonstrated.
+
+The earlier file also reported `full_suite_runs_avoided` (145 across the run;
+27 for `racegreen`). That aggregate is **withdrawn**: it was computed as nominal
+candidates minus observed full-suite runs and conflated post-winner cancellation,
+early rejections, and control tasks with no submitted candidate (for example,
+all 6 `single` "avoided" runs were patchless controls). The old JSONL lacks the
+event-level detail needed to attribute those counts, so no breakdown can be
+backfilled from it.
+
+Current `task_result_schema: 2` output replaces that aggregate with
+`expected_candidates`, `candidates_submitted`, `full_suite_runs`,
+`full_suite_runs_skipped = {cancelled_after_winner, rejected_before_full,
+not_submitted}`, and `selection_events = {advisory_runs, advisory_failures,
+fallbacks}`, derived from the event trace. `no_selection` and `racegreen` now
+differ only in advisory selection (`use_selection`); both still require the
+configured full suite. Tier 1 fixtures contain a single visible test file, so
+selection legitimately falls back with `selection_not_narrower` and
+`advisory_runs` is expected to be `0` on this suite; measuring selection
+coverage requires a repository with multiple test files. Regenerate an
+attributed replay with:
 
 ```bash
-uv run python scripts/analyze_results.py .bench/pipeline-dev-final.jsonl
+uv run python scripts/benchmark.py --split dev --engine pipeline \
+  --repeats 1 --output .bench/pipeline-dev-v2.jsonl
+uv run python scripts/analyze_results.py .bench/pipeline-dev-v2.jsonl
 ```
 
-The run contains 192 records: 24 development tasks across eight arms, including
-144 repair records and 48 controls. Every arm resolved all 18 repair tasks per
-arm (`resolved_rate = 1.0`, bootstrap 95% CI `[1.0, 1.0]`) with
-`false_winner_rate = 0.0`. Across the full run, the harness recorded 145
-full-suite runs avoided and a median duration of 10.98 seconds.
-
-| Arm | Median seconds | Full-suite runs avoided |
-| --- | ---: | ---: |
-| `single` | 10.70 | 6 |
-| `full_suite_only` | 10.70 | 5 |
-| `no_prefilter` | 10.73 | 29 |
-| `sequential_retry` | 10.88 | 29 |
-| `no_selection` | 11.63 | 29 |
-| `racegreen` | 11.67 | 27 |
-| `parallel_wait_all` | 11.95 | 10 |
-| `wait_all_no_cancel` | 12.04 | 10 |
-
-This result validates the pipeline, event, confirmation, and arbitration
-protocols against checked-in oracle and control patches. It is an
-`offline-replay`/`oracle-replay` run, not a live-model quality measurement.
-`oracle_pass_count` and `held_out_discrimination_count` are `null` because the
-pipeline records do not contain validator-only fields. The replay also does not
-measure provider cost, and `no_selection`, `full_suite_only`, and
-`wait_all_no_cancel` remain partially overlapping protocol arms. Docker
-verification was unit-tested but was not exercised against a live Docker daemon
-in this benchmark. The development split is not the held-out test split; do not
-present these numbers as a generalization claim.
+Do not present a regenerated replay as a live-model result. `oracle_pass_count`
+and `held_out_discrimination_count` are `null` because pipeline records do not
+contain validator-only fields. Replay also does not measure provider cost, and
+`full_suite_only` and `wait_all_no_cancel` remain partially overlapping protocol
+arms. Docker verification was unit-tested but was not exercised against a live
+Docker daemon in this benchmark. The development split is not the held-out test
+split; do not present these numbers as a generalization claim.
 
 
 ## Phase 8 benchmark sequence

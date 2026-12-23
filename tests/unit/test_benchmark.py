@@ -48,7 +48,43 @@ def test_analysis_handles_fake_jsonl(tmp_path: Path) -> None:
     assert summary["held_out_discrimination_count"] == 1
     assert summary["resolved_count"] == 0
     assert summary["false_winner_rate"] is None
-    assert summary["full_suite_runs_avoided"] == 0
+    assert summary["full_suite_runs_skipped"] == {
+        "cancelled_after_winner": 0,
+        "rejected_before_full": 0,
+        "not_submitted": 0,
+    }
+    assert summary["measurement_mode"] == "unknown"
+
+
+def test_skip_breakdown_attributes_causes_exclusively():
+    from scripts.benchmark import _skip_breakdown
+
+    events = [
+        {"event": "candidate_submitted", "candidate_id": "c1"},
+        {"event": "candidate_submitted", "candidate_id": "c2"},
+        {"event": "candidate_submitted", "candidate_id": "c3"},
+        {"event": "candidate_rejected", "candidate_id": "c4", "rule": "empty_diff"},
+        {"event": "verification_finished", "candidate_id": "c1", "stage": "full"},
+        {
+            "event": "candidate.cancelled",
+            "candidate_id": "c2",
+            "reason": "winner_already_confirmed",
+        },
+        {
+            "event": "verification_finished",
+            "candidate_id": "c3",
+            "stage": "apply",
+            "status": "failed",
+        },
+    ]
+    full_runs, skipped = _skip_breakdown(events, expected_candidates=5)
+    assert full_runs == 1
+    assert skipped == {
+        "cancelled_after_winner": 1,
+        "rejected_before_full": 2,
+        "not_submitted": 1,
+    }
+    assert full_runs + sum(skipped.values()) == 5
 
 
 def test_analysis_compares_arms_and_single_agent(tmp_path: Path) -> None:

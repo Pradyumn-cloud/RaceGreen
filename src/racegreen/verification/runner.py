@@ -495,11 +495,12 @@ class VerificationRunner:
                     },
                 )
 
-            # 3. Optional conservative selection. It can reject early, but it
-            #    can never declare a winner.
+            # 3. Optional conservative, advisory selection. It can never reject
+            #    a candidate or declare a winner; full-suite confirmation below
+            #    remains the sole authority.
             target_cmd = list(self.config.test_command or [])
             target_tests_passed = False
-            selection = self.selector.select(effective_paths)
+            selection = self.selector.select(effective_paths, checkout=checkout)
             if target_cmd and not selection.use_full_suite and selection.selected_tests:
                 junit_sel = checkout / ".racegreen-selected-junit.xml"
                 _prepare_output(junit_sel)
@@ -521,23 +522,30 @@ class VerificationRunner:
                             env,
                             self.config.timeout_selected_seconds or 300.0,
                         )
-                    if rc_sel != 0:
-                        return result(
-                            "rejected",
-                            "selected",
-                            classification=classify(rc_sel, out_sel, err_sel).value,
-                            reason="selected_tests_failed",
-                        )
-                target_tests_passed = True
-                emit(
-                    "verification_finished",
-                    status="passed",
-                    stage="selected",
-                    duration_seconds=round(dur_sel, 3),
-                    selection_method=selection.selection_method,
+                advisory_status = "passed" if rc_sel == 0 else "advisory_failed"
+                advisory_class = (
+                    classify(rc_sel, out_sel, err_sel).value if rc_sel != 0 else None
                 )
+                emit(
+                    "selection_finished",
+                    status=advisory_status,
+                    advisory=True,
+                    selection_method=selection.selection_method,
+                    selected_count=len(selection.selected_tests),
+                    total_test_files=selection.total_test_files,
+                    classification=advisory_class,
+                    duration_seconds=round(dur_sel, 3),
+                )
+                # An advisory failure broadens verification instead of
+                # rejecting a potentially correct candidate.
+                target_tests_passed = rc_sel == 0
                 emit("candidate.confirming", state="confirming", patch_hash=patch_hash)
             elif baseline.failing_tests and target_cmd and target_cmd != full_cmd:
+                emit(
+                    "selection_fallback",
+                    selection_method=selection.selection_method,
+                    miss_reason=selection.miss_reason,
+                )
                 # A configured target-test command is the F2P signal when the
                 # base commit already has unrelated failures. It cannot
                 # declare a winner by itself; the full suite below still must
@@ -577,6 +585,12 @@ class VerificationRunner:
                     duration_seconds=round(dur_target, 3),
                 )
                 emit("candidate.confirming", state="confirming", patch_hash=patch_hash)
+            else:
+                emit(
+                    "selection_fallback",
+                    selection_method=selection.selection_method,
+                    miss_reason=selection.miss_reason,
+                )
 
             # 4. Full-suite confirmation with baseline comparison.
             timeout_full = self.config.timeout_full_seconds or 1800.0

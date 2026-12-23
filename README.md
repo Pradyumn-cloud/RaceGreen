@@ -585,18 +585,27 @@ uv run python scripts/benchmark.py --split dev --engine fixture \
   --output .bench/fixture-dev.jsonl
 ```
 
-The recorded development-split replay contains 192 records: 24 development tasks
-across eight arms, including 144 repair records and 48 controls. Every arm
-resolved all 18 repair tasks per arm (`resolved_rate = 1.0`) with
-`false_winner_rate = 0.0`. The harness recorded 145 full-suite runs avoided and a
-median duration of 10.98 seconds.
+The earlier recorded development-split replay contains 192 records: 24
+development tasks across eight arms, including 144 repair records and 48
+controls. Every arm resolved all 18 repair tasks per arm (`resolved_rate = 1.0`)
+with `false_winner_rate = 0.0`, and the overall median duration was 10.98
+seconds.
 
 This is an offline/oracle replay that validates the pipeline, event,
-confirmation, and arbitration protocols. It is not a live-model quality
-measurement. The development split is not the held-out test split, provider cost
-is not measured by the replay, and the Docker sandbox was unit-tested but not
-exercised against a live Docker daemon in the recorded benchmark. See
+confirmation, and arbitration protocols against checked-in patches. It has no
+model inference: `false_winner_rate = 0.0` is **not** a model-quality result and
+the replay shows **no speed gain** (`racegreen` median 11.67s vs `single` 10.70s).
+The old `full_suite_runs_avoided` aggregate (145) is withdrawn because it mixed
+cancellation, early rejections, and unsubmitted control candidates; current
+`task_result_schema: 2` output reports an event-derived breakdown instead.
+The development split is not the held-out test split, provider cost is not
+measured by the replay, and the Docker sandbox was unit-tested but not exercised
+against a live Docker daemon in the recorded benchmark. See
 [docs/benchmark.md](docs/benchmark.md) for the full protocol and limitations.
+
+Test selection (`--selection`, off by default) is conservative and advisory: it
+maps changed Python modules to pytest files and falls back to the full suite on
+any unsupported mapping, but never rejects a candidate or declares a winner.
 
 ## Project status
 
