@@ -85,11 +85,10 @@ Current `task_result_schema: 2` output replaces that aggregate with
 not_submitted}`, and `selection_events = {advisory_runs, advisory_failures,
 fallbacks}`, derived from the event trace. `no_selection` and `racegreen` now
 differ only in advisory selection (`use_selection`); both still require the
-configured full suite. Tier 1 fixtures contain a single visible test file, so
-selection legitimately falls back with `selection_not_narrower` and
-`advisory_runs` is expected to be `0` on this suite; measuring selection
-coverage requires a repository with multiple test files. Regenerate an
-attributed replay with:
+configured full suite.
+
+The regenerated attributed replay is `.bench/pipeline-dev-v2.jsonl` (192
+records, 0 errors, `measurement_mode = oracle-replay`), produced with:
 
 ```bash
 uv run python scripts/benchmark.py --split dev --engine pipeline \
@@ -97,13 +96,33 @@ uv run python scripts/benchmark.py --split dev --engine pipeline \
 uv run python scripts/analyze_results.py .bench/pipeline-dev-v2.jsonl
 ```
 
-Do not present a regenerated replay as a live-model result. `oracle_pass_count`
-and `held_out_discrimination_count` are `null` because pipeline records do not
-contain validator-only fields. Replay also does not measure provider cost, and
-`full_suite_only` and `wait_all_no_cancel` remain partially overlapping protocol
-arms. Docker verification was unit-tested but was not exercised against a live
-Docker daemon in this benchmark. The development split is not the held-out test
-split; do not present these numbers as a generalization claim.
+Every record satisfies
+`full_suite_runs + sum(full_suite_runs_skipped) == expected_candidates`. Across
+the run: `expected_candidates = 336`, `candidates_submitted = 256`,
+`full_suite_runs = 215`, and
+`full_suite_runs_skipped = {cancelled_after_winner: 0, rejected_before_full: 72,
+not_submitted: 49}`. The old "runs avoided" was therefore **not** cancellation:
+skips came from early rejections and unsubmitted control candidates. All 144
+repair records resolved (`resolved_rate = 1.0`, bootstrap 95% CI `[1.0, 1.0]`,
+`false_winner_rate = 0.0`), and no winner was declared without a full-suite run.
+
+Advisory selection fired on 8 candidates (`advisory_failures = 0`,
+`fallbacks = 143`), all on `tier1-13`, the only Tier 1 fixture with two visible
+test files; other single-test-file fixtures fall back with
+`selection_not_narrower`. Overall median duration was 19.42 seconds, with
+`racegreen` at 20.01 seconds versus `single` at 18.49 seconds
+(`+1.53` seconds). This is harness overhead only: replay has no model latency,
+no provider cost, and demonstrates **no speed gain**. Old and new full-run
+counts are not directly comparable because the harness changed between the two
+replays; the withdrawn aggregate is not backfilled.
+
+Do not present a replay as a live-model result. `oracle_pass_count` and
+`held_out_discrimination_count` are `null` because pipeline records do not
+contain validator-only fields. `full_suite_only` and `wait_all_no_cancel` remain
+partially overlapping protocol arms. Docker verification was unit-tested but was
+not exercised against a live Docker daemon in this benchmark. The development
+split is not the held-out test split; do not present these numbers as a
+generalization claim.
 
 
 ## Phase 8 benchmark sequence

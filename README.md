@@ -596,8 +596,10 @@ confirmation, and arbitration protocols against checked-in patches. It has no
 model inference: `false_winner_rate = 0.0` is **not** a model-quality result and
 the replay shows **no speed gain** (`racegreen` median 11.67s vs `single` 10.70s).
 The old `full_suite_runs_avoided` aggregate (145) is withdrawn because it mixed
-cancellation, early rejections, and unsubmitted control candidates; current
-`task_result_schema: 2` output reports an event-derived breakdown instead.
+cancellation, early rejections, and unsubmitted control candidates; the
+regenerated `task_result_schema: 2` replay reports an event-derived breakdown
+instead: 215 full-suite runs, 72 `rejected_before_full`, 49 `not_submitted`,
+and 0 `cancelled_after_winner` across 336 expected candidates.
 The development split is not the held-out test split, provider cost is not
 measured by the replay, and the Docker sandbox was unit-tested but not exercised
 against a live Docker daemon in the recorded benchmark. See
