@@ -3,8 +3,9 @@ from __future__ import annotations
 import json
 import os
 import threading
+import uuid
 from collections.abc import Sequence
-from typing import Protocol
+from typing import Any, Protocol
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
@@ -52,7 +53,7 @@ def _validate_remote_transport(endpoint: str) -> None:
 
 
 class Provider(Protocol):
-    def complete(self, messages: Sequence[dict[str, str]], cancel_event: threading.Event | None = None) -> ProviderResponse:
+    def complete(self, messages: Sequence[dict[str, Any]], cancel_event: threading.Event | None = None) -> ProviderResponse:
         """Return one bounded model response."""
 
 
@@ -187,7 +188,8 @@ def _parse_openai_tool_call(item: dict[str, object]) -> ToolCall:
         raise TypeError("tool call arguments must be object or JSON string")
     if not isinstance(args, dict):
         raise TypeError("tool call arguments must decode to an object")
-    return ToolCall(name, args)
+    call_id = item.get("id")
+    return ToolCall(name, args, call_id=str(call_id) if call_id else None)
 
 
 def _parse_tool_calls_from_content(content: str) -> tuple[ToolCall, ...]:
@@ -233,7 +235,10 @@ def _parse_tool_calls_from_content(content: str) -> tuple[ToolCall, ...]:
             call = _coerce_tool_call(item)
             if call is not None:
                 calls.append(call)
-    return tuple(calls)
+    return tuple(
+        ToolCall(call.name, call.arguments, call_id=f"call_{uuid.uuid4().hex[:16]}")
+        for call in calls
+    )
 
 
 def _coerce_tool_call(item: object) -> ToolCall | None:

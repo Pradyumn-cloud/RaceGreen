@@ -28,6 +28,16 @@ class ScriptedProvider:
         return next(self.responses)
 
 
+class RecordingProvider:
+    def __init__(self, responses: list[ProviderResponse]) -> None:
+        self.responses = iter(responses)
+        self.seen: list[list[dict[str, object]]] = []
+
+    def complete(self, messages: list[dict[str, object]]) -> ProviderResponse:
+        self.seen.append([dict(message) for message in messages])
+        return next(self.responses)
+
+
 class DelayedProvider:
     def complete(self, messages: list[dict[str, str]]) -> ProviderResponse:
         time.sleep(0.2)
@@ -102,6 +112,75 @@ def test_agent_submits_hashed_candidate_and_replays_events(tmp_path: Path) -> No
     records = events.replay()
     assert records[-1]["status"] == AgentStatus.SUBMITTED
     assert any(record["event"] == "candidate_submitted" for record in records)
+
+
+def test_agent_links_tool_results_to_assistant_tool_calls(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path)
+    provider = RecordingProvider(
+        [
+            ProviderResponse(
+                tool_calls=(
+                    ToolCall(
+                        "edit",
+                        {"path": "app.py", "content": "value = 2\n"},
+                        call_id="call_1",
+                    ),
+                )
+            ),
+            ProviderResponse(
+                tool_calls=(
+                    ToolCall("submit_candidate", {"candidate_id": "candidate-1"}, call_id="call_2"),
+                )
+            ),
+        ]
+    )
+    events = EventStore(tmp_path / "events.jsonl")
+    status = AgentRunner(provider, events).run(
+        AgentContext("run-1", "agent-1", str(repo), "Fix app.py"),
+        base_commit=base,
+        candidate_dir=tmp_path / "candidates",
+    )
+
+    assert status == AgentStatus.SUBMITTED
+    assert len(provider.seen) == 2
+    second = provider.seen[1]
+    assistant_calls = [
+        call
+        for message in second
+        if message["role"] == "assistant"
+        for call in message.get("tool_calls", [])
+    ]
+    tool_messages = [message for message in second if message["role"] == "tool"]
+    assert [call["id"] for call in assistant_calls] == ["call_1"]
+    assert [message["tool_call_id"] for message in tool_messages] == ["call_1"]
+    assert tool_messages[0]["content"]
+
+
+def test_agent_generates_call_ids_when_provider_omits_them(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path)
+    provider = RecordingProvider(
+        [
+            ProviderResponse(tool_calls=(ToolCall("edit", {"path": "app.py", "content": "value = 2\n"}),)),
+            ProviderResponse(tool_calls=(ToolCall("submit_candidate", {},),)),
+        ]
+    )
+    status = AgentRunner(provider, EventStore(tmp_path / "events.jsonl")).run(
+        AgentContext("run-1", "agent-1", str(repo), "Fix app.py"),
+        base_commit=base,
+        candidate_dir=tmp_path / "candidates",
+    )
+    assert status == AgentStatus.SUBMITTED
+    second = provider.seen[1]
+    assistant_calls = [
+        call
+        for message in second
+        if message["role"] == "assistant"
+        for call in message.get("tool_calls", [])
+    ]
+    tool_messages = [message for message in second if message["role"] == "tool"]
+    assert len(assistant_calls) == 1
+    assert assistant_calls[0]["function"]["name"] == "edit"
+    assert tool_messages[0]["tool_call_id"] == assistant_calls[0]["id"]
 
 
 def test_agent_rejects_test_changes(tmp_path: Path) -> None:

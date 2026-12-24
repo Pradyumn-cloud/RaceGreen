@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import threading
 import time
 import uuid
@@ -58,7 +59,7 @@ class AgentRunner:
         )
         if result is None:
             return AgentStatus.CANCELLED
-        messages: list[dict[str, str]] = [
+        messages: list[dict[str, Any]] = [
             {
                 "role": "system",
                 "content": (
@@ -108,7 +109,28 @@ class AgentRunner:
                 self._record_response(context, response)
                 if not response.tool_calls:
                     return self._finish(context, AgentStatus.COMPLETED)
-                for call in response.tool_calls:
+                tool_call_entries = [
+                    (call.call_id or f"call_{uuid.uuid4().hex[:16]}", call)
+                    for call in response.tool_calls
+                ]
+                messages.append(
+                    {
+                        "role": "assistant",
+                        "content": response.content,
+                        "tool_calls": [
+                            {
+                                "id": call_id,
+                                "type": "function",
+                                "function": {
+                                    "name": call.name,
+                                    "arguments": json.dumps(call.arguments),
+                                },
+                            }
+                            for call_id, call in tool_call_entries
+                        ],
+                    }
+                )
+                for call_id, call in tool_call_entries:
                     if self._cancelled.is_set() or self._terminal():
                         return self._finish(context, AgentStatus.CANCELLED)
                     if call.name == "submit_candidate":
@@ -146,7 +168,9 @@ class AgentRunner:
                         output = tools.execute(call.name, call.arguments)
                     except ToolError as exc:
                         output = f"tool error: {exc}"
-                    messages.append({"role": "tool", "content": output})
+                    messages.append(
+                        {"role": "tool", "tool_call_id": call_id, "content": output}
+                    )
                     self.events.append_atomic(
                         "tool_completed",
                         run_id=context.run_id,

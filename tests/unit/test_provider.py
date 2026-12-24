@@ -3,7 +3,11 @@ from __future__ import annotations
 import pytest
 
 from racegreen.agent.config import ProviderConfig
-from racegreen.agent.provider import OpenAICompatibleProvider
+from racegreen.agent.provider import (
+    OpenAICompatibleProvider,
+    _parse_openai_tool_call,
+    _parse_tool_calls_from_content,
+)
 
 
 def test_provider_config_requires_model(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -42,3 +46,23 @@ def test_config_file_supplies_model_and_local_key_policy(
     loaded = ProviderConfig.from_environment()
     assert loaded.model == "local-model"
     assert loaded.requires_api_key is False
+
+
+def test_openai_tool_call_preserves_call_id() -> None:
+    call = _parse_openai_tool_call(
+        {
+            "id": "call_abc123",
+            "type": "function",
+            "function": {"name": "edit", "arguments": '{"path":"app.py"}'},
+        }
+    )
+    assert call.name == "edit"
+    assert call.call_id == "call_abc123"
+
+
+def test_content_parsed_tool_call_receives_call_id() -> None:
+    calls = _parse_tool_calls_from_content('{"name":"edit","arguments":{"path":"app.py"}}')
+    assert len(calls) == 1
+    assert calls[0].name == "edit"
+    assert calls[0].call_id is not None
+    assert calls[0].call_id.startswith("call_")
