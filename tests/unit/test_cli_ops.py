@@ -218,6 +218,7 @@ def test_init_writes_no_credentials(tmp_path):
 def test_quickstart_keeps_all_generated_config_under_isolated_home(tmp_path, monkeypatch):
     home = tmp_path / "home"
     appdata = tmp_path / "appdata"
+    monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.setenv("APPDATA", str(appdata))
     monkeypatch.setenv("RACEGREEN_CONFIG", str(tmp_path / "unused-config.json"))
