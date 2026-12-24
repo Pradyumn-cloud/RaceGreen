@@ -10,8 +10,11 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
+from .. import __version__
 from .config import ProviderConfig
 from .models import ProviderResponse, ToolCall
+
+_USER_AGENT = f"racegreen/{__version__}"
 
 
 class ProviderError(RuntimeError):
@@ -96,6 +99,7 @@ class OpenAICompatibleProvider:
         ).encode()
         headers = {
             "Content-Type": "application/json",
+            "User-Agent": _USER_AGENT,
         }
         if api_key:
             headers["Authorization"] = "Bearer " + api_key
@@ -155,7 +159,7 @@ def probe_provider(config: ProviderConfig) -> dict[str, object]:
         url = endpoint.rstrip("/") + "/api/tags"
     else:
         url = endpoint.rstrip("/") + ("" if endpoint.rstrip("/").endswith("/v1") else "/v1") + "/models"
-    headers = {"Accept": "application/json"}
+    headers = {"Accept": "application/json", "User-Agent": _USER_AGENT}
     if api_key:
         headers["Authorization"] = "Bearer " + api_key
     try:
