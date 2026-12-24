@@ -67,7 +67,7 @@ test commands are not trusted. See [SECURITY.md](SECURITY.md).
 | Resume | `racegreen resume <run-id>` | Starts a new attempt from the recorded base commit without reusing old worktrees or candidates |
 | Winner inspection | `racegreen winner show <run-id>` | Shows the durable winner and its full-suite evidence |
 | Winner export | `racegreen winner export <run-id> --output winner.patch` | Exports the verified patch without modifying the target repository |
-| Review branch | `racegreen winner branch <run-id> --repository <repo>` | Creates a `racegreen/<run-id>` branch containing the verified patch |
+| Review branch | `racegreen winner branch <run-id> --repository <repo>` | Creates a `racegreen/<run-id>/winner` branch containing the verified patch |
 | Explicit apply | `racegreen winner apply <run-id> --repository <repo>` | Applies the winner only after a fresh target-state check and confirmation |
 | Run history | `racegreen runs` | Lists persisted runs from SQLite |
 | Run detail | `racegreen run-show <run-id>` | Shows the persisted run snapshot and projections |

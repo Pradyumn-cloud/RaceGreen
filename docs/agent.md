@@ -326,9 +326,10 @@ uv run racegreen winner branch RUN_ID --repository /path/to/repository
 uv run racegreen winner apply RUN_ID --repository /path/to/repository
 ```
 
-`winner branch` creates the branch `racegreen/RUN_ID`. `winner apply` refuses a
-target whose state changed since the captured base commit and defaults to a
-reviewable patch or branch rather than modifying the user's current branch.
+`winner branch` creates the branch `racegreen/RUN_ID/winner`, separate from the
+per-agent `racegreen/RUN_ID/agent-N` branches. `winner apply` refuses a target
+whose state changed since the captured base commit and defaults to a reviewable
+patch or branch rather than modifying the user's current branch.
 
 An external agent command can replace the built-in provider loop:
 

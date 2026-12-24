@@ -91,7 +91,7 @@ class IntegrationManager:
                     commit = commit_result.stdout.strip()
                 finally:
                     self._run(["git", "-C", str(repo), "worktree", "remove", "--force", str(checkout)])
-            ref = f"refs/heads/racegreen/{run_id}"
+            ref = f"refs/heads/racegreen/{run_id}/winner"
             updated = self._run(["git", "-C", str(repo), "update-ref", ref, commit])
             if updated.returncode != 0:
                 return {"status": "error", "reason": updated.stderr.strip()}
