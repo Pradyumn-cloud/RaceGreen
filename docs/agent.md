@@ -95,6 +95,16 @@ export MY_PROVIDER_KEY="your-key"
 Remote provider URLs must use HTTPS. Use the exact model identifier accepted
 by the provider.
 
+Requests and provider probes send an explicit `User-Agent: racegreen/<version>`
+header so Cloudflare-protected OpenAI-compatible endpoints do not reject the
+default Python urllib signature. HTTP 429 and transient 5xx responses are
+retried at most three times with deterministic bounded backoff (up to 10 s
+total wait), honoring `Retry-After` when it fits that cap. Daily token quota
+exhaustion and long `Retry-After` windows stop immediately rather than sleeping
+past the agent budget, and persist `agent_failed` with
+`error_type: provider_rate_limited`, `quota_exhausted`, `retry_after_seconds`,
+and `attempts`.
+
 ### xAI or another compatible provider
 
 ```bash
@@ -252,6 +262,13 @@ The command:
    artifact path.
 
 The source repository is not automatically changed.
+
+If the model ends with a plain-text response after making edits instead of
+calling `submit_candidate`, RaceGreen conservatively freezes the worktree diff
+as a candidate (`candidate_submitted.submission_reason: text_final_snapshot`).
+An unchanged worktree finishes `COMPLETED` with no candidate. Auto-submitted
+candidates go through the same pre-filters and mandatory full-suite
+confirmation; they are never treated as confirmed by the text response alone.
 
 ## 7. Run a multi-agent race
 
@@ -603,5 +620,8 @@ filesystem, such as `$HOME/.racegreen`.
 
 ### Provider timeout or rate limit
 
-Reduce agent concurrency, lower the run budget, verify provider limits, and
-record the failure. Do not claim a benchmark result from incomplete runs.
+Transient 429/5xx responses are retried within a bounded backoff. For
+`error_type: provider_rate_limited` with `quota_exhausted: true`, wait for the
+provider's `retry_after_seconds` (or rotate the billing/quota), then reduce
+agent concurrency, lower the run budget, verify provider limits, and record the
+failure. Do not claim a benchmark result from incomplete runs.
