@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -8,6 +9,21 @@ from pathlib import Path
 from benchmarks.tier1.generate import build_tasks
 
 ROOT = Path(__file__).parents[2]
+
+
+def test_owned_remove_clears_readonly_generated_files(tmp_path: Path) -> None:
+    from scripts.validate_task import _owned_remove
+
+    owned = tmp_path / "owned"
+    owned.mkdir()
+    (owned / ".racegreen-owned").write_text("test\n", encoding="utf-8")
+    generated = owned / "readonly"
+    generated.write_text("test\n", encoding="utf-8")
+    generated.chmod(stat.S_IREAD)
+
+    _owned_remove(owned, tmp_path)
+
+    assert not owned.exists()
 
 
 def test_tier1_has_expected_task_and_control_counts() -> None:

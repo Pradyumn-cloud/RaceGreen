@@ -8,6 +8,7 @@ import json
 import os
 import platform
 import re
+import stat
 import subprocess
 import sys
 import time
@@ -84,7 +85,13 @@ def _owned_remove(path: Path, root: Path) -> None:
         raise RuntimeError(f"refusing to remove unowned validation path: {path}")
     for child in path.rglob("*"):
         if child.is_symlink() or child.is_file():
-            child.unlink()
+            try:
+                child.unlink()
+            except PermissionError:
+                if child.is_symlink():
+                    raise
+                child.chmod(child.stat().st_mode | stat.S_IWRITE)
+                child.unlink()
     for child in sorted(path.rglob("*"), reverse=True):
         if child.is_dir():
             child.rmdir()
