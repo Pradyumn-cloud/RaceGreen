@@ -170,6 +170,36 @@ racegreen init --repo .
 Local values override global values. Files containing credential-looking keys
 are rejected.
 
+JUnit output arguments can be configured for non-pytest test runners in
+`.racegreen/config.json`, or repeated with `--junit-arg`:
+
+```json
+{
+  "verification_command": "bun test",
+  "junit_args": [
+    "--reporter=junit",
+    "--reporter-outfile={path}"
+  ]
+}
+```
+
+The equivalent CLI options can be repeated:
+
+```bash
+racegreen race /path/to/repository "Fix the failing test" \
+  --verification-command "bun test" \
+  --junit-arg=--reporter=junit \
+  --junit-arg=--reporter-outfile={path}
+```
+
+RaceGreen appends these arguments to the baseline, selected-test, target-test,
+and full-suite commands. Exactly one `{path}` placeholder is required as an
+argument or as the value of a `--option={path}` argument; RaceGreen substitutes
+a relative JUnit filename inside its disposable checkout. Without
+`junit_args`, the existing pytest `--junitxml` behavior is unchanged. These
+arguments are recorded as run configuration and command evidence; do not put
+credentials in them.
+
 ## Run a verified race
 
 ```bash
