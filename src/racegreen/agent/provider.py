@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
+import time
 import uuid
 from collections.abc import Sequence
 from typing import Any, Protocol
@@ -15,10 +17,66 @@ from .config import ProviderConfig
 from .models import ProviderResponse, ToolCall
 
 _USER_AGENT = f"racegreen/{__version__}"
+_RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
+_MAX_RETRIES = 3
+_BASE_BACKOFF_SECONDS = 0.5
+_MAX_RETRY_WAIT_SECONDS = 10.0
+_RETRY_AFTER_PATTERN = re.compile(r"try again in\s+(\d+(?:\.\d+)?)\s*s", re.IGNORECASE)
 
 
 class ProviderError(RuntimeError):
     """Raised when a provider cannot produce a valid response."""
+
+
+class ProviderRateLimited(ProviderError):
+    """Raised when throttling or provider quota prevents a request from succeeding."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        retry_after: float | None = None,
+        quota_exhausted: bool = False,
+        attempts: int = 0,
+    ) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
+        self.quota_exhausted = quota_exhausted
+        self.attempts = attempts
+
+
+def _classify_http_error(exc: HTTPError) -> tuple[float | None, bool]:
+    """Return (retry_after_seconds, quota_exhausted) for a throttling HTTP error."""
+    retry_after: float | None = None
+    header = exc.headers.get("Retry-After") if exc.headers is not None else None
+    if header is not None:
+        try:
+            retry_after = max(0.0, float(header))
+        except ValueError:
+            retry_after = None
+    body = ""
+    try:
+        body = exc.read(4096).decode("utf-8", "replace")
+    except (OSError, ValueError):
+        body = ""
+    quota_exhausted = False
+    try:
+        error = json.loads(body).get("error") if body else None
+        if isinstance(error, dict):
+            detail = str(error.get("message") or "").lower()
+            quota_exhausted = (
+                error.get("type") == "tokens"
+                or "tokens per day" in detail
+                or "quota" in detail
+            )
+    except (json.JSONDecodeError, AttributeError):
+        lowered = body.lower()
+        quota_exhausted = "tokens per day" in lowered or "quota" in lowered
+    if retry_after is None:
+        match = _RETRY_AFTER_PATTERN.search(body)
+        if match is not None:
+            retry_after = float(match.group(1))
+    return retry_after, quota_exhausted
 
 
 class ProviderTimeout(ProviderError):
@@ -88,7 +146,7 @@ class OpenAICompatibleProvider:
             else parsed.scheme == "https" and parsed.hostname not in loopback
         )
 
-    def complete(self, messages: Sequence[dict[str, str]], cancel_event: threading.Event | None = None) -> ProviderResponse:
+    def complete(self, messages: Sequence[dict[str, Any]], cancel_event: threading.Event | None = None) -> ProviderResponse:
         if cancel_event is not None and cancel_event.is_set():
             raise ProviderError("cancelled")
         api_key = os.environ.get(self.api_key_env)
@@ -109,18 +167,64 @@ class OpenAICompatibleProvider:
             headers=headers,
             method="POST",
         )
-        try:
-            with urlopen(request, timeout=self.timeout_seconds) as response:
-                if cancel_event is not None and cancel_event.is_set():
-                    raise ProviderError("cancelled")
-                payload = json.loads(_read_limited(response))
-        except (HTTPError, URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+        attempts = 0
+        while True:
             if cancel_event is not None and cancel_event.is_set():
                 raise ProviderError("cancelled")
-            detail = str(exc).strip().replace("\n", " ")
-            if len(detail) > 200:
-                detail = detail[:200] + "..."
-            raise ProviderError(f"provider request failed: {type(exc).__name__}: {detail}") from exc
+            try:
+                with urlopen(request, timeout=self.timeout_seconds) as response:
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise ProviderError("cancelled")
+                    payload = json.loads(_read_limited(response))
+                break
+            except HTTPError as exc:
+                if exc.code in _RETRYABLE_STATUS:
+                    retry_after, quota_exhausted = _classify_http_error(exc)
+                    long_wait = (
+                        retry_after is not None
+                        and retry_after > _MAX_RETRY_WAIT_SECONDS
+                    )
+                    if quota_exhausted or long_wait or attempts >= _MAX_RETRIES:
+                        raise ProviderRateLimited(
+                            "provider rate limited: HTTP "
+                            f"{exc.code} (quota_exhausted={quota_exhausted}, "
+                            f"retry_after_seconds={retry_after}, retries={attempts})",
+                            retry_after=retry_after,
+                            quota_exhausted=quota_exhausted,
+                            attempts=attempts,
+                        ) from exc
+                    wait = (
+                        retry_after
+                        if retry_after is not None
+                        else min(
+                            _BASE_BACKOFF_SECONDS * (2**attempts),
+                            _MAX_RETRY_WAIT_SECONDS,
+                        )
+                    )
+                    attempts += 1
+                    if cancel_event is not None:
+                        if cancel_event.wait(wait):
+                            raise ProviderError("cancelled")
+                    else:
+                        time.sleep(wait)
+                    continue
+                if cancel_event is not None and cancel_event.is_set():
+                    raise ProviderError("cancelled")
+                detail = str(exc).strip().replace("\n", " ")
+                if len(detail) > 200:
+                    detail = detail[:200] + "..."
+                raise ProviderError(
+                    f"provider request failed: {type(exc).__name__}: {detail}"
+                ) from exc
+            except (URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise ProviderError("cancelled")
+                detail = str(exc).strip().replace("\n", " ")
+                if len(detail) > 200:
+                    detail = detail[:200] + "..."
+                raise ProviderError(
+                    f"provider request failed: {type(exc).__name__}: {detail}"
+                ) from exc
         try:
             message = payload["choices"][0]["message"]
             raw_tool_calls = message.get("tool_calls") or []

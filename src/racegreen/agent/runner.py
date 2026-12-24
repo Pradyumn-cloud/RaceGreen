@@ -13,7 +13,7 @@ from ..verification.intake import CandidateIntake
 from .candidate import CandidateSnapshot
 from .events import EventStore
 from .models import AgentContext, AgentStatus, ProviderResponse
-from .provider import Provider, ProviderError, ProviderTimeout
+from .provider import Provider, ProviderError, ProviderRateLimited, ProviderTimeout
 from .tools import ToolError, WorkspaceTools
 
 
@@ -182,6 +182,19 @@ class AgentRunner:
             return self._finish(context, AgentStatus.TIMED_OUT)
         except ProviderTimeout:
             return self._finish(context, AgentStatus.TIMED_OUT)
+        except ProviderRateLimited as exc:
+            self.events.append_atomic(
+                "agent_failed",
+                run_id=context.run_id,
+                agent_id=context.agent_id,
+                late_check=True,
+                error=str(exc),
+                error_type="provider_rate_limited",
+                quota_exhausted=exc.quota_exhausted,
+                retry_after_seconds=exc.retry_after,
+                attempts=exc.attempts,
+            )
+            return self._finish(context, AgentStatus.PROVIDER_FAILED)
         except (ProviderError, ToolError, OSError, RuntimeError) as exc:
             if type(exc).__name__ == "BudgetExceeded":
                 raise
