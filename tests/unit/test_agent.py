@@ -183,6 +183,48 @@ def test_agent_generates_call_ids_when_provider_omits_them(tmp_path: Path) -> No
     assert tool_messages[0]["tool_call_id"] == assistant_calls[0]["id"]
 
 
+def test_agent_auto_submits_working_patch_on_text_only_final_response(
+    tmp_path: Path,
+) -> None:
+    repo, base = _repo(tmp_path)
+    provider = ScriptedProvider(
+        [
+            ProviderResponse(
+                tool_calls=(
+                    ToolCall("edit", {"path": "app.py", "content": "value = 2\n"}),
+                )
+            ),
+            ProviderResponse(content="All tests pass."),
+        ]
+    )
+    events = EventStore(tmp_path / "events.jsonl")
+    status = AgentRunner(provider, events).run(
+        AgentContext("run-1", "agent-1", str(repo), "Fix app.py"),
+        base_commit=base,
+        candidate_dir=tmp_path / "candidates",
+    )
+
+    assert status == AgentStatus.SUBMITTED
+    patches = list((tmp_path / "candidates").glob("*.patch"))
+    assert len(patches) == 1
+    assert b"value = 2" in patches[0].read_bytes()
+    submitted = [r for r in events.replay() if r["event"] == "candidate_submitted"]
+    assert len(submitted) == 1
+    assert submitted[0]["submission_reason"] == "text_final_snapshot"
+
+
+def test_agent_text_final_without_changes_stays_completed(tmp_path: Path) -> None:
+    repo, base = _repo(tmp_path)
+    events = EventStore(tmp_path / "events.jsonl")
+    status = AgentRunner(ScriptedProvider([ProviderResponse(content="No changes.")]), events).run(
+        AgentContext("run-1", "agent-1", str(repo), "Fix app.py"),
+        base_commit=base,
+        candidate_dir=tmp_path / "candidates",
+    )
+    assert status == AgentStatus.COMPLETED
+    assert not [r for r in events.replay() if r["event"] == "candidate_submitted"]
+
+
 def test_agent_rejects_test_changes(tmp_path: Path) -> None:
     repo, base = _repo(tmp_path)
     provider = ScriptedProvider(

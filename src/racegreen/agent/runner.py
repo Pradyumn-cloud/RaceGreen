@@ -108,7 +108,16 @@ class AgentRunner:
                     return self._finish(context, AgentStatus.CANCELLED)
                 self._record_response(context, response)
                 if not response.tool_calls:
-                    return self._finish(context, AgentStatus.COMPLETED)
+                    # A model may finish with prose after making real edits.
+                    # Freeze the worktree conservatively; verification still
+                    # decides whether the patch is acceptable.
+                    return self._submit_snapshot(
+                        context,
+                        base_commit=base_commit,
+                        candidate_dir=candidate_dir,
+                        candidate_id=f"text-final-{context.agent_id}",
+                        submission_reason="text_final_snapshot",
+                    )
                 tool_call_entries = [
                     (call.call_id or f"call_{uuid.uuid4().hex[:16]}", call)
                     for call in response.tool_calls
@@ -134,36 +143,15 @@ class AgentRunner:
                     if self._cancelled.is_set() or self._terminal():
                         return self._finish(context, AgentStatus.CANCELLED)
                     if call.name == "submit_candidate":
-                        # wait for child processes to exit (best effort)
-                        time.sleep(0.1)
-                        intake_res = self.intake.freeze_and_intake(
-                            Path(context.worktree),
-                            candidate_dir,
-                            str(call.arguments.get("candidate_id") or uuid.uuid4().hex),
-                            base_commit,
-                            context.run_id,
-                            context.agent_id,
-                            is_terminal=self._terminal(),
+                        return self._submit_snapshot(
+                            context,
+                            base_commit=base_commit,
+                            candidate_dir=candidate_dir,
+                            candidate_id=str(
+                                call.arguments.get("candidate_id") or uuid.uuid4().hex
+                            ),
+                            submission_reason="tool_call",
                         )
-                        if not intake_res.accepted or intake_res.snapshot is None:
-                            self.events.append_atomic(
-                                "candidate_rejected",
-                                run_id=context.run_id,
-                                agent_id=context.agent_id,
-                                late_check=True,
-                            )
-                            return self._finish(context, AgentStatus.PROVIDER_FAILED)
-                        self.last_candidate = intake_res.snapshot
-                        self.events.append_atomic(
-                            "candidate_submitted",
-                            run_id=context.run_id,
-                            agent_id=context.agent_id,
-                            late_check=True,
-                            candidate_id=intake_res.snapshot.candidate_id,
-                            patch_hash=intake_res.snapshot.patch_hash,
-                            patch_path=str(intake_res.snapshot.patch_path),
-                        )
-                        return self._finish(context, AgentStatus.SUBMITTED)
                     try:
                         output = tools.execute(call.name, call.arguments)
                     except ToolError as exc:
@@ -206,6 +194,54 @@ class AgentRunner:
                 error=str(exc),
             )
             return self._finish(context, AgentStatus.PROVIDER_FAILED)
+
+    def _submit_snapshot(
+        self,
+        context: AgentContext,
+        *,
+        base_commit: str,
+        candidate_dir: Path,
+        candidate_id: str,
+        submission_reason: str,
+    ) -> AgentStatus:
+        if self._cancelled.is_set() or self._terminal():
+            return self._finish(context, AgentStatus.CANCELLED)
+        if submission_reason == "tool_call":
+            # Wait for child processes to exit (best effort).
+            time.sleep(0.1)
+        intake_res = self.intake.freeze_and_intake(
+            Path(context.worktree),
+            candidate_dir,
+            candidate_id,
+            base_commit,
+            context.run_id,
+            context.agent_id,
+            is_terminal=self._terminal(),
+        )
+        if not intake_res.accepted or intake_res.snapshot is None:
+            rules = {str(getattr(item, "rule", "")) for item in intake_res.rejections}
+            if submission_reason == "text_final_snapshot" and "empty_patch" in rules:
+                return self._finish(context, AgentStatus.COMPLETED)
+            if submission_reason == "tool_call":
+                self.events.append_atomic(
+                    "candidate_rejected",
+                    run_id=context.run_id,
+                    agent_id=context.agent_id,
+                    late_check=True,
+                )
+            return self._finish(context, AgentStatus.PROVIDER_FAILED)
+        self.last_candidate = intake_res.snapshot
+        self.events.append_atomic(
+            "candidate_submitted",
+            run_id=context.run_id,
+            agent_id=context.agent_id,
+            late_check=True,
+            candidate_id=intake_res.snapshot.candidate_id,
+            patch_hash=intake_res.snapshot.patch_hash,
+            patch_path=str(intake_res.snapshot.patch_path),
+            submission_reason=submission_reason,
+        )
+        return self._finish(context, AgentStatus.SUBMITTED)
 
     def _complete(
         self, messages: list[dict[str, str]], *, timeout_seconds: float | None = None
