@@ -214,6 +214,10 @@ def _validate_config_types(payload: dict[str, Any], path: Path) -> None:
         models = payload["agent_models"]
         if not isinstance(models, list) or not all(isinstance(item, str) for item in models):
             raise TypeError(f"agent_models must be a list of strings in {path}")
+    if "junit_args" in payload:
+        args = payload["junit_args"]
+        if not isinstance(args, list) or not all(isinstance(item, str) for item in args):
+            raise TypeError(f"junit_args must be a list of strings in {path}")
 
 
 def _config_model(payload: dict[str, Any]) -> str | None:

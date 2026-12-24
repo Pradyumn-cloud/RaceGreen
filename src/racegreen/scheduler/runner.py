@@ -193,6 +193,7 @@ class RaceScheduler:
                     consensus_quorum=self.consensus_quorum,
                     full_suite_command=self.verification_config.full_suite_command,
                     test_command=self.verification_config.test_command,
+                    junit_args=self.verification_config.junit_args,
                     max_full_suite_runs=self.verification_config.max_full_suite_runs_per_run,
                     max_changed_files=self.verification_config.max_changed_files,
                     max_changed_lines=self.verification_config.max_changed_lines,

@@ -22,6 +22,7 @@ def _git(args: list[str], cwd: Path) -> str:
 def _repo(root: Path) -> Path:
     repo = root / "repo"
     (repo / "tests").mkdir(parents=True)
+    (repo / ".gitignore").write_text("ignored*.py\n", encoding="utf-8")
     (repo / "bug.py").write_text("def answer():\n    return 1\n", encoding="utf-8")
     (repo / "tests" / "test_bug.py").write_text(
         "from bug import answer\n\ndef test_answer():\n    assert answer() == 1\n",
@@ -52,17 +53,55 @@ def _patch(new_line: str) -> bytes:
 
 def _verify(repo: Path, root: Path, tag: str, new_line: str) -> tuple[dict, list[dict]]:
     patch_bytes = _patch(new_line)
+    return _verify_patch(repo, root, tag, patch_bytes)
+
+
+def _candidate_patch(
+    repo: Path,
+    root: Path,
+    tag: str,
+    *,
+    files: dict[str, str],
+    edit_bug: bool = False,
+) -> bytes:
+    candidate = root / f"candidate-work-{tag}"
+    _git(["clone", "-q", str(repo), str(candidate)], root)
+    for name, content in files.items():
+        target = candidate / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+    if edit_bug:
+        bug = candidate / "bug.py"
+        bug.write_text(bug.read_text(encoding="utf-8") + "# candidate edit\n", encoding="utf-8")
+    _git(["add", "-A", "-f"], candidate)
+    diff = subprocess.run(
+        ["git", "diff", "--cached", "--binary", "--no-renames", "HEAD"],
+        cwd=candidate,
+        capture_output=True,
+        check=True,
+    )
+    return diff.stdout
+
+
+def _verify_patch(
+    repo: Path,
+    root: Path,
+    tag: str,
+    patch_bytes: bytes,
+    *,
+    config: VerificationConfig | None = None,
+) -> tuple[dict, list[dict]]:
     patch_path = root / f"candidate-{tag}.patch"
     patch_path.write_bytes(patch_bytes)
     events = EventStore(root / f"events-{tag}.jsonl")
     cmd = [sys.executable, "-m", "pytest", "-q"]
-    config = VerificationConfig(
+    verification_config = config or VerificationConfig(
         full_suite_command=cmd,
         test_command=cmd,
         use_selection=True,
         max_retries=0,
     )
-    runner = VerificationRunner(events=events, config=config)
+    runner = VerificationRunner(events=events, config=verification_config)
     base_commit = _git(["rev-parse", "HEAD"], repo)
     result = runner.verify_candidate(
         repo,
@@ -75,6 +114,103 @@ def _verify(repo: Path, root: Path, tag: str, new_line: str) -> tuple[dict, list
         "agent-1",
     )
     return result, events.replay()
+
+
+def test_add_only_ignored_file_with_spaces_is_verified(tmp_path):
+    repo = _repo(tmp_path)
+    patch_bytes = _candidate_patch(
+        repo,
+        tmp_path,
+        "add-only",
+        files={"ignored module.py": "VALUE = 1\n"},
+    )
+    cmd = [sys.executable, "-m", "pytest", "-q"]
+    result, replayed = _verify_patch(
+        repo,
+        tmp_path,
+        "add-only",
+        patch_bytes,
+        config=VerificationConfig(
+            full_suite_command=cmd,
+            test_command=cmd,
+            use_selection=True,
+            max_retries=0,
+            max_changed_files=1,
+        ),
+    )
+
+    assert result["status"] == "passed"
+    assert result["stage"] == "full"
+    assert any(
+        event.get("event") == "selection_fallback"
+        and event.get("miss_reason") == "unknown_mapping"
+        for event in replayed
+    )
+
+
+def test_mixed_add_and_edit_counts_both_changed_files(tmp_path):
+    repo = _repo(tmp_path)
+    patch_bytes = _candidate_patch(
+        repo,
+        tmp_path,
+        "mixed",
+        files={"new_module.py": "VALUE = 1\n"},
+        edit_bug=True,
+    )
+    cmd = [sys.executable, "-m", "pytest", "-q"]
+    result, _ = _verify_patch(
+        repo,
+        tmp_path,
+        "mixed",
+        patch_bytes,
+        config=VerificationConfig(
+            full_suite_command=cmd,
+            test_command=cmd,
+            use_selection=False,
+            max_retries=0,
+            max_changed_files=1,
+        ),
+    )
+
+    assert result["status"] == "rejected"
+    assert result["reason"] == "too_many_changed_files"
+    assert result["changed_files"] == 2
+
+
+def test_empty_patch_is_still_rejected(tmp_path):
+    repo = _repo(tmp_path)
+    result, _ = _verify_patch(repo, tmp_path, "empty", b"")
+
+    assert result["status"] == "rejected"
+    assert result["reason"] == "patch_does_not_apply"
+
+
+def test_custom_junit_arguments_cover_baseline_and_full_suite(tmp_path):
+    repo = _repo(tmp_path)
+    script = (
+        "from pathlib import Path; import sys; "
+        "name = next(arg.split('=', 1)[1] for arg in sys.argv[1:] "
+        "if arg.startswith('--reporter-outfile=')); "
+        "Path(name).write_text('<testsuite><testcase name=\"ok\" /></testsuite>', "
+        "encoding='utf-8')"
+    )
+    command = [sys.executable, "-c", script]
+    result, _ = _verify_patch(
+        repo,
+        tmp_path,
+        "custom-junit",
+        _patch("return 1  # still correct"),
+        config=VerificationConfig(
+            full_suite_command=command,
+            test_command=command,
+            use_selection=False,
+            max_retries=0,
+            junit_args=("--reporter=junit", "--reporter-outfile={path}"),
+        ),
+    )
+
+    assert result["status"] == "passed"
+    assert result["stage"] == "full"
 
 
 def test_selected_failure_broadens_to_full_suite_instead_of_rejecting_early(tmp_path):

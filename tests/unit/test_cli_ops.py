@@ -6,6 +6,7 @@ import sys
 from typer.testing import CliRunner
 
 from racegreen.cli import app
+from racegreen.storage.db import RaceDB
 
 
 def test_cli_race_to_winner_export_branch_and_apply(tmp_path, monkeypatch):
@@ -60,6 +61,7 @@ def test_cli_race_to_winner_export_branch_and_apply(tmp_path, monkeypatch):
             shlex.join([sys.executable, str(agent)]),
             "--verification-command",
             shlex.join([sys.executable, "-m", "pytest", "-q"]),
+            "--junit-arg=--junitxml={path}",
             "--timeout-seconds",
             "60",
             "--require-approval",
@@ -77,6 +79,8 @@ def test_cli_race_to_winner_export_branch_and_apply(tmp_path, monkeypatch):
     assert summary["approval_required"] is True
     assert summary["winner"]["evidence_complete"] is True
     assert summary["winner"]["evidence"]["complete_full_suite"] is True
+    started = RaceDB(database).events(run_id, event_types=["run_started"])
+    assert started[0]["junit_args"] == ["--junitxml={path}"]
 
     runner = CliRunner()
     shown = runner.invoke(
@@ -270,6 +274,19 @@ def test_race_dry_run_reports_state_without_starting_agents(tmp_path, monkeypatc
     repository.mkdir()
     _git(repository, "init")
     (repository / "file.txt").write_text("content\n", encoding="utf-8")
+    racegreen_config = repository / ".racegreen"
+    racegreen_config.mkdir()
+    (racegreen_config / "config.json").write_text(
+        json.dumps(
+            {
+                "junit_args": [
+                    "--reporter=junit",
+                    "--reporter-outfile={path}",
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
     _git(repository, "add", ".")
     _git(
         repository,
@@ -307,6 +324,10 @@ def test_race_dry_run_reports_state_without_starting_agents(tmp_path, monkeypatc
     assert payload["dirty"] is False
     assert payload["head"]
     assert payload["verification_command"] == ["git", "--version"]
+    assert payload["junit_args"] == [
+        "--reporter=junit",
+        "--reporter-outfile={path}",
+    ]
     assert payload["external_agent_available"] is True
     assert not (tmp_path / "racegreen.db").exists()
 

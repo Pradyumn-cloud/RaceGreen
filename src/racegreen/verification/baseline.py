@@ -48,11 +48,19 @@ def _prepare_output(path: Path) -> None:
         shutil.rmtree(path)
 
 
-def _key(repo: Path, base_commit: str, cmd: list[str], env_fp: str, sandbox_fp: str) -> str:
+def _key(
+    repo: Path,
+    base_commit: str,
+    cmd: list[str],
+    env_fp: str,
+    sandbox_fp: str,
+    junit_args: tuple[str, ...] | None = None,
+) -> str:
     h = hashlib.sha256()
     h.update(str(repo.resolve()).encode())
     h.update(base_commit.encode())
     h.update(json.dumps(cmd).encode())
+    h.update(json.dumps(junit_args).encode())
     h.update(env_fp.encode())
     h.update(sandbox_fp.encode())
     return h.hexdigest()
@@ -67,6 +75,7 @@ def _build_baseline_uncached(
     timeout: float = _BASELINE_TIMEOUT_SECONDS,
     sandbox: DockerSandbox | None = None,
     cancel_event: threading.Event | None = None,
+    junit_args: tuple[str, ...] | None = None,
 ) -> BaseBaseline:
     """Measure the base commit in a disposable checkout."""
     env = env or os.environ.copy()
@@ -127,7 +136,9 @@ def _build_baseline_uncached(
             raise RuntimeError("baseline checkout did not resolve the base commit")
         junit = checkout / ".racegreen-baseline-junit.xml"
         _prepare_output(junit)
-        cmd = with_junit_output(full_suite_cmd, Path(junit.name))
+        cmd = with_junit_output(
+            full_suite_cmd, Path(junit.name), junit_args=junit_args
+        )
         run_env = env
         if sandbox is not None:
             cmd = sandbox.wrap(cmd, worktree=checkout)
@@ -166,6 +177,7 @@ def build_baseline(
     timeout: float = _BASELINE_TIMEOUT_SECONDS,
     sandbox: DockerSandbox | None = None,
     cancel_event: threading.Event | None = None,
+    junit_args: tuple[str, ...] | None = None,
 ) -> BaseBaseline:
     """Measure a base commit once and return the cached result on later calls.
 
@@ -173,7 +185,7 @@ def build_baseline(
     two candidates cannot launch duplicate full-suite baseline runs.
     """
     sandbox_fp = sandbox.fingerprint() if sandbox is not None else "none"
-    key = _key(repo, base_commit, full_suite_cmd, env_fp, sandbox_fp)
+    key = _key(repo, base_commit, full_suite_cmd, env_fp, sandbox_fp, junit_args)
     with _CACHE_LOCK:
         cached = _CACHE.get(key)
         if cached is not None:
@@ -187,6 +199,7 @@ def build_baseline(
             timeout,
             sandbox,
             cancel_event,
+            junit_args,
         )
         _CACHE[key] = baseline
         return baseline
@@ -215,10 +228,13 @@ def get_baseline(
     full_suite_cmd: list[str],
     env_fp: str = "default",
     sandbox: DockerSandbox | None = None,
+    junit_args: tuple[str, ...] | None = None,
 ) -> BaseBaseline | None:
     sandbox_fp = sandbox.fingerprint() if sandbox is not None else "none"
     with _CACHE_LOCK:
-        return _CACHE.get(_key(repo, base_commit, full_suite_cmd, env_fp, sandbox_fp))
+        return _CACHE.get(
+            _key(repo, base_commit, full_suite_cmd, env_fp, sandbox_fp, junit_args)
+        )
 
 
 def _failure_sets(summary: JUnitSummary) -> tuple[set[str], dict[str, str]]:
