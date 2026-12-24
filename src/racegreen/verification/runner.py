@@ -246,8 +246,10 @@ class VerificationRunner:
                     candidate_id=candidate_id,
                     **data,
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                raise RuntimeError(
+                    f"Unable to persist verification event {event}"
+                ) from exc
 
         def result(
             status: str,

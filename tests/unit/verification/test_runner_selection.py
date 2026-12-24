@@ -5,6 +5,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from racegreen.agent.events import EventStore
 from racegreen.verification.config import VerificationConfig
 from racegreen.verification.runner import VerificationRunner
@@ -100,3 +102,18 @@ def test_selection_advises_but_full_suite_confirms_winner(tmp_path):
     assert result["status"] == "passed"
     assert result["stage"] == "full"
     assert result["evidence"]["complete_full_suite"] is True
+
+
+def test_event_persistence_failure_prevents_successful_verification(tmp_path, monkeypatch):
+    repo = _repo(tmp_path)
+    append_atomic = EventStore.append_atomic
+
+    def fail_on_full_completion(self, event, **kwargs):
+        if event == "verification_finished" and kwargs.get("stage") == "full":
+            raise OSError("disk full")
+        return append_atomic(self, event, **kwargs)
+
+    monkeypatch.setattr(EventStore, "append_atomic", fail_on_full_completion)
+
+    with pytest.raises(RuntimeError, match="Unable to persist verification event"):
+        _verify(repo, tmp_path, "event-error", "return 1  # still correct")
