@@ -1,5 +1,17 @@
 # RaceGreen benchmark protocol
 
+## Quick start
+
+```bash
+uv run python scripts/benchmark.py --split dev --engine pipeline \
+  --output .bench/pipeline-dev.jsonl
+uv run python scripts/analyze_results.py .bench/pipeline-dev.jsonl
+```
+
+By default this is an **offline oracle replay** of checked-in patches, not a
+model-quality measurement. Add `--responses responses.jsonl` to replay recorded
+provider patches. Write results under `.bench/` (gitignored), never commit them.
+
 The Tier 1 suite is synthetic and legally redistributable. It has 24 repair
 tasks and 6 controls, with no network or third-party checkout required.
 Repair metadata covers easy, medium, and hard difficulty plus flaky,
@@ -55,7 +67,7 @@ deterministic bootstrap confidence intervals, per-stratum rates, and a
 solved-by-time curve. Provider cost and regret against the fastest resolved
 task are not yet reported by the offline replay harness.
 
-## Development-split replay result (historical, withdrawn aggregate)
+## Development-split replay results (offline oracle replay)
 
 The earlier development-split replay is stored at `.bench/pipeline-dev-final.jsonl`
 (192 records: 24 development tasks across eight arms, including 144 repair

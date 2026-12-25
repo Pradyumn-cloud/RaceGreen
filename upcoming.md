@@ -9,13 +9,15 @@ verification trust and operator experience.
 ### 1. Handle malformed tool-call responses explicitly
 
 **Problem:** A provider response that looks like a tool call but contains invalid
-JSON is currently treated as a normal final answer. The runner returns
-`COMPLETED` when `response.tool_calls` is empty, so the agent can stop without
-submitting a candidate.
+JSON is treated as a plain-text final answer. When the worktree changed, the
+runner now freezes it as a `text_final_snapshot` candidate (commit `9b6126c`),
+so the work is no longer silently discarded; when nothing changed, it finishes
+`COMPLETED`. In neither case is the malformed tool call reported as a distinct
+protocol error.
 
-**Impact:** A local model can edit a worktree, produce a truncated tool call, and
-end the run with no candidate. The run correctly ends `EXHAUSTED`, but the cause
-is not visible in the summary and the work is discarded.
+**Impact:** A local model can produce a truncated tool call and the run summary
+does not explain that the provider emitted invalid tool JSON. Any frozen patch
+still has to pass full-suite confirmation before it can win.
 
 **Proposed change:** Detect content that begins with `{` or `[` but does not
 parse as a tool call. Send a bounded corrective message asking for valid JSON or
@@ -35,30 +37,14 @@ parse as a tool call. Send a bounded corrective message asking for valid JSON or
 `src/racegreen/agent/provider.py`, `src/racegreen/agent/models.py`,
 `tests/unit/test_agent.py`.
 
-### 2. Add a bounded submission nudge
+### 2. Resolved: text-final auto-snapshot (replaces the planned nudge)
 
-**Problem:** The agent can change files and finish without calling
-`submit_candidate`. The runner does not ask again, even when the worktree has
-changed.
-
-**Impact:** Useful work can be discarded because of one missing tool call. This
-is especially common with smaller local models.
-
-**Proposed change:** When a response has no tool calls and the worktree differs
-from the base commit, send one bounded reminder that the task is not complete
-until `submit_candidate` is called. Do not auto-submit by default; keep explicit
-submission as the protocol.
-
-**Acceptance criteria:**
-
-- A changed worktree plus a no-tool-call response triggers at most one nudge.
-- A candidate submitted after the nudge follows the normal intake and
-  verification path.
-- An unchanged worktree or an explicit final answer is not nudged.
-- The nudge and its outcome are recorded in the event trace.
-
-**Affected areas:** `src/racegreen/agent/runner.py`,
-`src/racegreen/agent/candidate.py`, `tests/unit/test_agent.py`.
+**Status:** Resolved in commit `9b6126c` by conservatively freezing the worktree
+as a `text_final_snapshot` candidate when the final response has no tool calls
+and the worktree changed. Unlike a submission nudge, this does not spend another
+provider turn and does not depend on the model obeying an instruction. An
+unchanged worktree finishes `COMPLETED` with no candidate. All auto-snapshots go
+through normal pre-filtering and mandatory full-suite confirmation.
 
 ### 3. Record a clear cause for `EXHAUSTED`
 
@@ -133,32 +119,13 @@ target and it passed, or replace the boolean with a tri-state value such as
 
 ## Priority 1: Provider compatibility
 
-### 6. Send valid OpenAI-compatible tool conversation messages
+### 6. Resolved: valid OpenAI-compatible tool conversation messages
 
-**Problem:** After a tool call, the runner appends only a `tool` message with
-content. It does not append the assistant message containing `tool_calls` and it
-does not include a `tool_call_id`. Ollama tolerates this, but a strict
-OpenAI-compatible endpoint may reject the conversation or ignore the tool
-result.
-
-**Impact:** Hosted-provider support may fail even though local Ollama works.
-
-**Proposed change:** Maintain a standards-compliant message history:
-
-- append the assistant message with its tool calls;
-- append one tool result per call with the matching `tool_call_id`;
-- keep provider-specific fallbacks behind the adapter.
-
-**Acceptance criteria:**
-
-- The provider adapter sends a valid tool-call conversation to a strict
-  OpenAI-compatible endpoint.
-- Multiple tool calls in one response are matched to the correct results.
-- Local Ollama behavior remains supported.
-- Provider tests assert the outgoing message shape.
-
-**Affected areas:** `src/racegreen/agent/runner.py`,
-`src/racegreen/agent/provider.py`, `tests/unit/test_provider.py`.
+**Status:** Resolved in commit `fe25b2e`. `ToolCall.call_id` preserves provider
+IDs or generates stable ones, the runner appends the assistant message with
+`tool_calls`, and each `tool` result carries the matching `tool_call_id`. Live
+Groq runs confirmed multi-turn tool calls succeed, while local Ollama behavior
+remains supported.
 
 ## Priority 2: Agent tool safety
 
@@ -217,7 +184,9 @@ racegreen report <run-id> --output report.html
 ### 9. Document winner branch naming
 
 **Problem:** The branch command does not accept a `--branch` option. The branch
-name is derived from the run ID as `racegreen/<run-id>`.
+name is derived from the run ID as `racegreen/<run-id>/winner` (separate from
+per-agent `racegreen/<run-id>/agent-N` branches; ref collision fixed in
+`29efc80`).
 
 **Impact:** Operators may pass an unsupported option or look for the wrong branch
 name.
@@ -291,8 +260,9 @@ that runs the sandbox with a prepared image, verifies the mount policy, confirms
 ### 12. Add model capability guidance and diagnostics
 
 **Problem:** Small local models can fail at tool-call formatting, file editing,
-and submission. The current diagnostics do not distinguish model capability
-problems from repository or verification problems.
+and submission. Operator guidance is now in `docs/agent.md` ("No confirmed
+winner"), but diagnostics still do not distinguish model capability problems
+from repository or verification problems.
 
 **Impact:** Operators may blame RaceGreen or the test suite when the model is the
 limiting factor.

@@ -207,7 +207,7 @@ uv run racegreen init --config "$HOME/.config/racegreen/config.json"
 `init` refuses to overwrite an existing file. Credentials still belong in
 protected environment injection, not this file.
 
-## 5. Offline demo
+## 6. Offline demo
 
 The demo requires no provider, API key, or network:
 
@@ -232,7 +232,7 @@ uv run racegreen demo \
 The demo validates SQLite trace storage and report rendering. It does not
 measure agent quality or provider behavior.
 
-## 6. Run one coding agent
+## 7. Run one coding agent
 
 Run against a clean, trusted repository:
 
@@ -270,7 +270,7 @@ An unchanged worktree finishes `COMPLETED` with no candidate. Auto-submitted
 candidates go through the same pre-filters and mandatory full-suite
 confirmation; they are never treated as confirmed by the text response alone.
 
-## 7. Run a multi-agent race
+## 8. Run a multi-agent race
 
 ```bash
 uv run racegreen race /path/to/repository \
@@ -374,7 +374,7 @@ Only the disposable verification checkout is mounted, at `/work`. The default
 network is `none`, the root filesystem is read-only, and `/tmp` is writable.
 The image must contain the test runtime and dependencies.
 
-## 8. Database and run inspection
+## 9. Database and run inspection
 
 The SQLite database is created automatically. The default is:
 
@@ -426,7 +426,7 @@ uv run racegreen db ingest /path/to/events.jsonl --database "$DB"
 The database is the runtime source of truth. JSONL is an event export or
 compatibility input, not a second authoritative store.
 
-## 9. Events and reports
+## 10. Events and reports
 
 List events:
 
@@ -468,7 +468,7 @@ uv run racegreen report RUN_ID \
 The report treats agent and test output as untrusted text. Do not serve
 artifacts as executable web content.
 
-## 10. Replay events
+## 11. Replay events
 
 Replay an event file without contacting a provider:
 
@@ -478,7 +478,7 @@ uv run racegreen-replay show /path/to/events.jsonl
 
 Output is sanitized for terminal control and escape sequences.
 
-## 11. Cleanup
+## 12. Cleanup
 
 List RaceGreen-owned run directories:
 
@@ -499,7 +499,7 @@ uv run racegreen clean \
 Cleanup only removes direct child directories containing RaceGreen's ownership
 marker. It does not remove source repositories or arbitrary directories.
 
-## 12. Synthetic benchmark
+## 13. Synthetic benchmark
 
 Estimate provider cost and wall time:
 
@@ -580,7 +580,7 @@ an LLM performance result. Provider-backed pilot and final benchmark runs
 must record the exact model, provider, date, task-list hash, response policy,
 latency, failures, and cost.
 
-## 13. Development checks
+## 14. Development checks
 
 Run the full supported suite in WSL:
 
@@ -596,7 +596,7 @@ The repository CI also runs the demo and Gitleaks. Do not commit generated
 `.bench` results, local databases, credentials, or provider response
 recordings.
 
-## 14. Common failures
+## 15. Common failures
 
 ### `RACEGREEN_MODEL must be set`
 
@@ -625,3 +625,26 @@ Transient 429/5xx responses are retried within a bounded backoff. For
 provider's `retry_after_seconds` (or rotate the billing/quota), then reduce
 agent concurrency, lower the run budget, verify provider limits, and record the
 failure. Do not claim a benchmark result from incomplete runs.
+
+### No confirmed winner (`state: exhausted`)
+
+`EXHAUSTED` means no candidate received full-suite confirmation. It is a valid
+outcome, not a successful race. Check the event trace in order:
+
+```bash
+uv run racegreen events list RUN_ID --database "$DB"
+```
+
+- `agent_failed` — the provider or tool loop failed (for example,
+  `provider_rate_limited` or missing `tool_call_id` support).
+- `candidate_rejected` — the patch failed a pre-filter (such as
+  `test_file_change` or size limits) or full-suite confirmation.
+- `candidate_submitted` with `submission_reason: text_final_snapshot` — the
+  model ended with prose after editing; RaceGreen froze the worktree, which
+  still had to pass full-suite confirmation.
+- No candidate events — the agent never submitted a patch. Small local models
+  often fail tool-call formatting or overwrite files; consider a stronger model
+  with tool-use support and a task with one clear failing test.
+
+Use `racegreen run-show RUN_ID` and `racegreen report RUN_ID` for the persisted
+summary, but the event trace is the authoritative explanation.

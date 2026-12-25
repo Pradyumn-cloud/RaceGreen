@@ -202,6 +202,16 @@ credentials in them.
 
 ## Run a verified race
 
+Before your first race, check these three prerequisites:
+
+1. The target repository is a Git checkout with no uncommitted changes (unless you
+   explicitly pass `--allow-dirty`).
+2. Your verification command produces JUnit XML. `pytest -q` does by default;
+   other runners need `junit_args` or repeated `--junit-arg`, as shown above.
+3. `racegreen provider-test` succeeds and the provider has enough quota for the
+   configured agents and budget. Running `racegreen race ... --dry-run` checks
+   readiness without starting agents.
+
 ```bash
 racegreen race /path/to/repository "Fix the failing parser test" \
   --agents 2 \
@@ -365,8 +375,8 @@ racegreen winner apply <run-id> --repository /path/to/repository
 
 - `winner show` requires complete full-suite evidence.
 - `winner export` writes the verified patch without touching the target.
-- `winner branch` creates the branch `racegreen/<run-id>` in the target
-  repository.
+- `winner branch` creates the branch `racegreen/<run-id>/winner` in the target
+  repository, separate from the per-agent `racegreen/<run-id>/agent-N` branches.
 - `winner apply` re-checks the target HEAD against the captured base commit and
   asks for confirmation unless `--yes` is supplied.
 - `--require-approval` prevents automatic winner export during the race.
@@ -657,7 +667,6 @@ Known follow-up work is tracked in [upcoming.md](upcoming.md).
 - [docs/traceability.md](docs/traceability.md) - requirement-to-check audit
   index.
 - [SECURITY.md](SECURITY.md) - security model and deployment guidance.
-- [CONTRIBUTING.md](CONTRIBUTING.md) - contribution workflow.
 - [AGENTS.md](AGENTS.md) - engineering requirements for this repository.
 - [CHANGELOG.md](CHANGELOG.md) - release notes.
 
