@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" role="img" aria-labelledby="title desc">
+  <title id="title">RaceGreen: verification-first coding-agent races</title>
+  <desc id="desc">Three isolated agent worktrees converge into a full-suite confirmation gate and produce one reviewable winner.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#06130d"/>
+      <stop offset="0.55" stop-color="#0a2017"/>
+      <stop offset="1" stop-color="#071611"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.76" cy="0.48" r="0.42">
+      <stop offset="0" stop-color="#22c55e" stop-opacity="0.26"/>
+      <stop offset="1" stop-color="#22c55e" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="laneA" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#38bdf8" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#4ade80"/>
+    </linearGradient>
+    <linearGradient id="laneB" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#a78bfa" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#4ade80"/>
+    </linearGradient>
+    <linearGradient id="laneC" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fbbf24" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#4ade80"/>
+    </linearGradient>
+    <linearGradient id="gate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1c4d33"/>
+      <stop offset="1" stop-color="#0f2c1e"/>
+    </linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#4ade80" stroke-opacity="0.055" stroke-width="1"/>
+    </pattern>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10Z" fill="#4ade80"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="420" fill="url(#bg)"/>
+  <rect width="1200" height="420" fill="url(#grid)"/>
+  <rect width="1200" height="420" fill="url(#glow)"/>
+  <rect x="0.5" y="0.5" width="1199" height="419" fill="none" stroke="#4ade80" stroke-opacity="0.18"/>
+
+  <!-- Left: brand and promise -->
+  <g font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif">
+    <rect x="56" y="62" width="44" height="44" rx="12" fill="#123a26" stroke="#4ade80" stroke-opacity="0.6"/>
+    <path d="M68 94l9-20 9 20m-14-7h10" fill="none" stroke="#86efac" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="112" y="93" font-size="42" font-weight="700" fill="#f0fdf4" letter-spacing="-1">RaceGreen</text>
+
+    <text x="56" y="162" font-size="27" font-weight="600" fill="#d1fae5">Verification-first coding-agent races</text>
+    <text x="56" y="201" font-size="16" fill="#94a3b8">Parallel agents. Isolated worktrees. Immutable patches.</text>
+    <text x="56" y="227" font-size="16" fill="#94a3b8">A winner only after the configured full test suite confirms it.</text>
+
+    <!-- Three feature pills -->
+    <g font-size="13" font-weight="600" fill="#a7f3d0">
+      <rect x="56" y="266" width="164" height="34" rx="17" fill="#102c20" stroke="#22c55e" stroke-opacity="0.35"/>
+      <circle cx="76" cy="283" r="4" fill="#4ade80"/>
+      <text x="89" y="288">Base commit pinned</text>
+
+      <rect x="232" y="266" width="178" height="34" rx="17" fill="#102c20" stroke="#22c55e" stroke-opacity="0.35"/>
+      <circle cx="252" cy="283" r="4" fill="#4ade80"/>
+      <text x="265" y="288">Full-suite confirmation</text>
+
+      <rect x="422" y="266" width="164" height="34" rx="17" fill="#102c20" stroke="#22c55e" stroke-opacity="0.35"/>
+      <circle cx="442" cy="283" r="4" fill="#4ade80"/>
+      <text x="455" y="288">Human review default</text>
+    </g>
+
+    <text x="56" y="352" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="14" fill="#6ee7b7">racegreen race . "Fix the failing test" --agents 2</text>
+  </g>
+
+  <!-- Right: race lanes art -->
+  <g font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif">
+    <!-- Base node -->
+    <rect x="686" y="176" width="104" height="68" rx="12" fill="#0f2c20" stroke="#4ade80" stroke-opacity="0.55"/>
+    <text x="738" y="204" text-anchor="middle" font-size="11" font-weight="700" fill="#6ee7b7" letter-spacing="1">BASE</text>
+    <text x="738" y="224" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12" fill="#e2e8f0">a3eb6fb</text>
+
+    <!-- Agent lanes -->
+    <path d="M790 200 C 838 200, 848 108, 906 108" fill="none" stroke="url(#laneA)" stroke-width="3"/>
+    <path d="M790 210 C 844 210, 850 210, 906 210" fill="none" stroke="url(#laneB)" stroke-width="3"/>
+    <path d="M790 220 C 838 220, 848 312, 906 312" fill="none" stroke="url(#laneC)" stroke-width="3"/>
+
+    <g font-size="11" font-weight="600" fill="#cbd5e1">
+      <rect x="906" y="84" width="96" height="48" rx="10" fill="#12291f" stroke="#38bdf8" stroke-opacity="0.55"/>
+      <text x="954" y="104" text-anchor="middle" fill="#7dd3fc">AGENT 01</text>
+      <text x="954" y="121" text-anchor="middle" font-family="ui-monospace, monospace" fill="#94a3b8">worktree</text>
+
+      <rect x="906" y="186" width="96" height="48" rx="10" fill="#12291f" stroke="#a78bfa" stroke-opacity="0.55"/>
+      <text x="954" y="206" text-anchor="middle" fill="#c4b5fd">AGENT 02</text>
+      <text x="954" y="223" text-anchor="middle" font-family="ui-monospace, monospace" fill="#94a3b8">worktree</text>
+
+      <rect x="906" y="288" width="96" height="48" rx="10" fill="#12291f" stroke="#fbbf24" stroke-opacity="0.55"/>
+      <text x="954" y="308" text-anchor="middle" fill="#fcd34d">AGENT 03</text>
+      <text x="954" y="325" text-anchor="middle" font-family="ui-monospace, monospace" fill="#94a3b8">worktree</text>
+    </g>
+
+    <!-- Converge into gate -->
+    <path d="M1002 108 C 1034 108, 1024 188, 1056 198" fill="none" stroke="#4ade80" stroke-opacity="0.7" stroke-width="2"/>
+    <path d="M1002 210 H 1056" fill="none" stroke="#4ade80" stroke-opacity="0.7" stroke-width="2"/>
+    <path d="M1002 312 C 1034 312, 1024 232, 1056 222" fill="none" stroke="#4ade80" stroke-opacity="0.7" stroke-width="2"/>
+
+    <!-- Verification gate -->
+    <rect x="1056" y="152" width="98" height="116" rx="16" fill="url(#gate)" stroke="#4ade80" stroke-width="2"/>
+    <circle cx="1105" cy="192" r="19" fill="#22c55e" fill-opacity="0.18" stroke="#4ade80" stroke-width="2"/>
+    <path d="M1096 192l6 6 12-13" fill="none" stroke="#86efac" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="1105" y="233" text-anchor="middle" font-size="11" font-weight="700" fill="#d1fae5" letter-spacing="0.8">FULL</text>
+    <text x="1105" y="249" text-anchor="middle" font-size="11" font-weight="700" fill="#d1fae5" letter-spacing="0.8">SUITE</text>
+
+    <!-- Winner output -->
+    <path d="M1154 210 H 1178" fill="none" stroke="#4ade80" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+    <!-- Bottom caption line -->
+    <line x1="686" y1="372" x2="1154" y2="372" stroke="#4ade80" stroke-opacity="0.2"/>
+    <text x="686" y="394" font-size="12" fill="#6ee7b7">Hashed patches</text>
+    <text x="826" y="394" font-size="12" fill="#64748b">/</text>
+    <text x="848" y="394" font-size="12" fill="#6ee7b7">JUnit evidence</text>
+    <text x="988" y="394" font-size="12" fill="#64748b">/</text>
+    <text x="1010" y="394" font-size="12" fill="#6ee7b7">Reviewable winner</text>
+  </g>
+</svg>

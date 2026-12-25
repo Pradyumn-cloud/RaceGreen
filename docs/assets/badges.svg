@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 48" role="img" aria-label="Python 3.12+, full-suite confirmation, MIT license">
+  <g font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="12" font-weight="700">
+    <rect x="1" y="6" width="196" height="36" rx="8" fill="#0f2c20" stroke="#22c55e" stroke-opacity="0.45"/>
+    <text x="99" y="29" text-anchor="middle" fill="#a7f3d0">PYTHON 3.12+</text>
+
+    <rect x="211" y="6" width="246" height="36" rx="8" fill="#0f2c20" stroke="#22c55e" stroke-opacity="0.45"/>
+    <path d="M232 24l4 4 8-9" fill="none" stroke="#4ade80" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="342" y="29" text-anchor="middle" fill="#a7f3d0">FULL-SUITE CONFIRMATION</text>
+
+    <rect x="471" y="6" width="196" height="36" rx="8" fill="#0f2c20" stroke="#22c55e" stroke-opacity="0.45"/>
+    <text x="569" y="29" text-anchor="middle" fill="#a7f3d0">MIT LICENSE</text>
+  </g>
+</svg>

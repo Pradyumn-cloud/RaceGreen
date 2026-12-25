@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 540" role="img" aria-labelledby="title desc">
+  <title id="title">Illustrative RaceGreen dashboard view</title>
+  <desc id="desc">A read-only loopback viewer showing run status, candidate verification results, winner evidence, and a persisted event timeline.</desc>
+  <defs>
+    <linearGradient id="shell" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0d241a"/>
+      <stop offset="1" stop-color="#081710"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="540" rx="18" fill="#06120d" stroke="#4ade80" stroke-opacity="0.16"/>
+  <!-- Window chrome -->
+  <rect x="24" y="24" width="1152" height="492" rx="14" fill="url(#shell)" stroke="#4ade80" stroke-opacity="0.25"/>
+  <circle cx="52" cy="52" r="6" fill="#f87171" fill-opacity="0.7"/>
+  <circle cx="72" cy="52" r="6" fill="#fbbf24" fill-opacity="0.7"/>
+  <circle cx="92" cy="52" r="6" fill="#4ade80" fill-opacity="0.7"/>
+  <text x="120" y="57" font-family="ui-monospace, monospace" font-size="13" fill="#6ee7b7">http://127.0.0.1:8765</text>
+  <rect x="960" y="38" width="192" height="28" rx="14" fill="#123627" stroke="#4ade80" stroke-opacity="0.45"/>
+  <text x="1056" y="57" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="700" fill="#a7f3d0" letter-spacing="0.8">READ-ONLY / LOOPBACK</text>
+
+  <g font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif">
+    <!-- Header -->
+    <text x="56" y="112" font-size="26" font-weight="700" fill="#f0fdf4">RaceGreen</text>
+    <text x="198" y="112" font-size="14" fill="#64748b">/</text>
+    <text x="218" y="112" font-family="ui-monospace, monospace" font-size="15" fill="#94a3b8">run 4c658d70</text>
+    <rect x="1004" y="88" width="148" height="32" rx="16" fill="#14532d" stroke="#4ade80" stroke-opacity="0.7"/>
+    <text x="1078" y="109" text-anchor="middle" font-size="12" font-weight="700" fill="#d1fae5" letter-spacing="0.8">COMPLETED</text>
+
+    <!-- Summary tiles -->
+    <g>
+      <rect x="56" y="136" width="258" height="82" rx="12" fill="#0f2c1f" stroke="#22c55e" stroke-opacity="0.35"/>
+      <text x="76" y="162" font-size="11" font-weight="700" fill="#6ee7b7" letter-spacing="1">WINNER</text>
+      <text x="76" y="192" font-family="ui-monospace, monospace" font-size="18" font-weight="700" fill="#f0fdf4">agent-01</text>
+
+      <rect x="330" y="136" width="258" height="82" rx="12" fill="#0f2c1f" stroke="#22c55e" stroke-opacity="0.25"/>
+      <text x="350" y="162" font-size="11" font-weight="700" fill="#86efac" letter-spacing="1">FULL-SUITE EVIDENCE</text>
+      <text x="350" y="192" font-size="17" font-weight="700" fill="#d1fae5">Confirmed + JUnit</text>
+
+      <rect x="604" y="136" width="258" height="82" rx="12" fill="#0f2c1f" stroke="#22c55e" stroke-opacity="0.25"/>
+      <text x="624" y="162" font-size="11" font-weight="700" fill="#86efac" letter-spacing="1">BASE COMMIT</text>
+      <text x="624" y="192" font-family="ui-monospace, monospace" font-size="17" fill="#e2e8f0">a3eb6fb</text>
+
+      <rect x="878" y="136" width="266" height="82" rx="12" fill="#0f2c1f" stroke="#22c55e" stroke-opacity="0.25"/>
+      <text x="898" y="162" font-size="11" font-weight="700" fill="#86efac" letter-spacing="1">CANDIDATES</text>
+      <text x="898" y="192" font-size="17" font-weight="700" fill="#e2e8f0">2 submitted / 1 won</text>
+    </g>
+
+    <!-- Candidates table -->
+    <text x="56" y="256" font-size="13" font-weight="700" fill="#a7f3d0" letter-spacing="1">CANDIDATES</text>
+    <rect x="56" y="270" width="1088" height="140" rx="12" fill="#0a2017" stroke="#4ade80" stroke-opacity="0.2"/>
+    <line x1="56" y1="310" x2="1144" y2="310" stroke="#4ade80" stroke-opacity="0.2"/>
+    <g font-size="12" font-weight="700" fill="#6ee7b7">
+      <text x="78" y="294">AGENT</text>
+      <text x="250" y="294">PATCH HASH</text>
+      <text x="510" y="294">PREFILTER</text>
+      <text x="690" y="294">FULL SUITE</text>
+      <text x="960" y="294">VERDICT</text>
+    </g>
+    <g font-size="13" fill="#cbd5e1">
+      <text x="78" y="342" font-family="ui-monospace, monospace" fill="#f0fdf4">agent-01</text>
+      <text x="250" y="342" font-family="ui-monospace, monospace" fill="#94a3b8">sha256:9f2c...</text>
+      <text x="510" y="342">passed</text>
+      <text x="690" y="342" fill="#86efac">confirmed</text>
+      <rect x="960" y="320" width="96" height="30" rx="15" fill="#14532d" stroke="#4ade80" stroke-opacity="0.6"/>
+      <text x="1008" y="340" text-anchor="middle" font-size="11" font-weight="700" fill="#d1fae5">WON</text>
+
+      <line x1="56" y1="360" x2="1144" y2="360" stroke="#4ade80" stroke-opacity="0.12"/>
+      <text x="78" y="392" font-family="ui-monospace, monospace" fill="#f0fdf4">agent-02</text>
+      <text x="250" y="392" font-family="ui-monospace, monospace" fill="#94a3b8">sha256:4b81...</text>
+      <text x="510" y="392">passed</text>
+      <text x="690" y="392" fill="#fca5a5">new failure</text>
+      <rect x="960" y="370" width="96" height="30" rx="15" fill="#3f1d20" stroke="#f87171" stroke-opacity="0.5"/>
+      <text x="1008" y="390" text-anchor="middle" font-size="11" font-weight="700" fill="#fecaca">REJECTED</text>
+    </g>
+
+    <!-- Event strip -->
+    <text x="56" y="448" font-size="13" font-weight="700" fill="#a7f3d0" letter-spacing="1">PERSISTED EVENTS</text>
+    <g font-family="ui-monospace, monospace" font-size="11" fill="#6ee7b7">
+      <rect x="56" y="460" width="196" height="32" rx="8" fill="#102c20">run_started</rect>
+      <rect x="264" y="460" width="196" height="32" rx="8" fill="#102c20">candidate_submitted</rect>
+      <rect x="472" y="460" width="196" height="32" rx="8" fill="#102c20">full_suite_confirmed</rect>
+      <rect x="680" y="460" width="196" height="32" rx="8" fill="#102c20">winner_recorded</rect>
+      <rect x="888" y="460" width="256" height="32" rx="8" fill="#102c20">remaining_agents_cancelled</rect>
+    </g>
+    <text x="56" y="504" font-size="11.5" fill="#64748b">Illustrative view. SQLite is the source of truth; agent and test text is escaped and never executed.</text>
+  </g>
+</svg>

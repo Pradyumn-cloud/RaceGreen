@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" role="img" aria-labelledby="title desc">
+  <title id="title">RaceGreen verification pipeline</title>
+  <desc id="desc">Five stages: capture base commit, run isolated agents, freeze and hash patches, confirm with the full test suite, and export a reviewable winner.</desc>
+  <defs>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#122d21"/>
+      <stop offset="1" stop-color="#0b1d15"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#4ade80"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="320" rx="18" fill="#071510" stroke="#4ade80" stroke-opacity="0.16"/>
+  <text x="40" y="44" font-family="ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="700" fill="#a7f3d0" letter-spacing="1.4">HOW A RUN FLOWS</text>
+  <line x1="40" y1="60" x2="1160" y2="60" stroke="#4ade80" stroke-opacity="0.16"/>
+
+  <g font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif">
+    <!-- Stage 1 -->
+    <rect x="40" y="96" width="196" height="160" rx="14" fill="url(#card)" stroke="#22c55e" stroke-opacity="0.4"/>
+    <circle cx="68" cy="126" r="14" fill="#14532d" stroke="#4ade80" stroke-opacity="0.7"/>
+    <text x="68" y="131" text-anchor="middle" font-size="13" font-weight="700" fill="#d1fae5">1</text>
+    <text x="60" y="168" font-size="16" font-weight="700" fill="#f0fdf4">Capture base</text>
+    <text x="60" y="194" font-size="12.5" fill="#94a3b8">Immutable commit and</text>
+    <text x="60" y="212" font-size="12.5" fill="#94a3b8">config fingerprint</text>
+    <text x="60" y="238" font-family="ui-monospace, monospace" font-size="11" fill="#6ee7b7">git rev-parse HEAD</text>
+
+    <line x1="236" y1="176" x2="268" y2="176" stroke="#4ade80" stroke-opacity="0.8" stroke-width="2" marker-end="url(#arrow)"/>
+
+    <!-- Stage 2 -->
+    <rect x="276" y="96" width="196" height="160" rx="14" fill="url(#card)" stroke="#38bdf8" stroke-opacity="0.35"/>
+    <circle cx="304" cy="126" r="14" fill="#0c4a6e" stroke="#7dd3fc" stroke-opacity="0.7"/>
+    <text x="304" y="131" text-anchor="middle" font-size="13" font-weight="700" fill="#e0f2fe">2</text>
+    <text x="296" y="168" font-size="16" font-weight="700" fill="#f0fdf4">Isolated agents</text>
+    <text x="296" y="194" font-size="12.5" fill="#94a3b8">One worktree each,</text>
+    <text x="296" y="212" font-size="12.5" fill="#94a3b8">bounded tools and budgets</text>
+    <text x="296" y="238" font-family="ui-monospace, monospace" font-size="11" fill="#7dd3fc">worktree / agent-01</text>
+
+    <line x1="472" y1="176" x2="504" y2="176" stroke="#4ade80" stroke-opacity="0.8" stroke-width="2" marker-end="url(#arrow)"/>
+
+    <!-- Stage 3 -->
+    <rect x="512" y="96" width="196" height="160" rx="14" fill="url(#card)" stroke="#a78bfa" stroke-opacity="0.35"/>
+    <circle cx="540" cy="126" r="14" fill="#4c1d95" stroke="#c4b5fd" stroke-opacity="0.7"/>
+    <text x="540" y="131" text-anchor="middle" font-size="13" font-weight="700" fill="#ede9fe">3</text>
+    <text x="532" y="168" font-size="16" font-weight="700" fill="#f0fdf4">Freeze &amp; hash</text>
+    <text x="532" y="194" font-size="12.5" fill="#94a3b8">Immutable patch snapshot</text>
+    <text x="532" y="212" font-size="12.5" fill="#94a3b8">pre-filter rejects test edits</text>
+    <text x="532" y="238" font-family="ui-monospace, monospace" font-size="11" fill="#c4b5fd">sha256:9f2c...</text>
+
+    <line x1="708" y1="176" x2="740" y2="176" stroke="#4ade80" stroke-opacity="0.8" stroke-width="2" marker-end="url(#arrow)"/>
+
+    <!-- Stage 4 -->
+    <rect x="748" y="96" width="196" height="160" rx="14" fill="url(#card)" stroke="#4ade80" stroke-opacity="0.9" stroke-width="1.8"/>
+    <circle cx="776" cy="126" r="14" fill="#14532d" stroke="#4ade80"/>
+    <text x="776" y="131" text-anchor="middle" font-size="13" font-weight="700" fill="#d1fae5">4</text>
+    <text x="768" y="168" font-size="16" font-weight="700" fill="#f0fdf4">Full-suite gate</text>
+    <text x="768" y="194" font-size="12.5" fill="#94a3b8">Disposable clone, JUnit,</text>
+    <text x="768" y="212" font-size="12.5" fill="#94a3b8">baseline-aware comparison</text>
+    <text x="768" y="238" font-family="ui-monospace, monospace" font-size="11" fill="#86efac">pytest -q --junitxml</text>
+
+    <line x1="944" y1="176" x2="976" y2="176" stroke="#4ade80" stroke-opacity="0.8" stroke-width="2" marker-end="url(#arrow)"/>
+
+    <!-- Stage 5 -->
+    <rect x="984" y="96" width="176" height="160" rx="14" fill="url(#card)" stroke="#22c55e" stroke-opacity="0.6"/>
+    <circle cx="1012" cy="126" r="14" fill="#14532d" stroke="#4ade80" stroke-opacity="0.7"/>
+    <text x="1012" y="131" text-anchor="middle" font-size="13" font-weight="700" fill="#d1fae5">5</text>
+    <text x="1004" y="168" font-size="16" font-weight="700" fill="#f0fdf4">Review winner</text>
+    <text x="1004" y="194" font-size="12.5" fill="#94a3b8">Patch or review branch</text>
+    <text x="1004" y="212" font-size="12.5" fill="#94a3b8">after operator approval</text>
+    <text x="1004" y="238" font-family="ui-monospace, monospace" font-size="11" fill="#6ee7b7">winner export</text>
+  </g>
+
+  <text x="40" y="290" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12.5" fill="#6ee7b7">Every step is recorded as durable events in SQLite; the source repository is never modified by the race.</text>
+</svg>
