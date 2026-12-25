@@ -74,6 +74,24 @@ def _metrics(records: list[dict[str, Any]]) -> dict[str, Any]:
         for record in repair_tasks
         if "held_out_discriminated" in record
     ]
+    skipped = {key: 0 for key in ("cancelled_after_winner", "rejected_before_full", "not_submitted")}
+    for record in tasks:
+        breakdown = record.get("full_suite_runs_skipped")
+        if isinstance(breakdown, dict):
+            for key in skipped:
+                value = breakdown.get(key, 0)
+                if isinstance(value, int):
+                    skipped[key] += value
+    selection_events = {
+        key: 0 for key in ("advisory_runs", "advisory_failures", "fallbacks")
+    }
+    for record in tasks:
+        events = record.get("selection_events")
+        if isinstance(events, dict):
+            for key in selection_events:
+                value = events.get(key, 0)
+                if isinstance(value, int):
+                    selection_events[key] += value
     return {
         "task_count": len(tasks),
         "repair_task_count": len(repair_tasks),
@@ -91,11 +109,23 @@ def _metrics(records: list[dict[str, Any]]) -> dict[str, Any]:
         "winner_rate": len(winners) / len(repair_tasks) if repair_tasks else None,
         "false_winner_count": len(false_winners),
         "false_winner_rate": len(false_winners) / len(winners) if winners else None,
-        "full_suite_runs_avoided": sum(
-            int(record.get("full_suite_runs_avoided", 0))
+        "expected_candidates": sum(
+            int(record["expected_candidates"])
             for record in tasks
-            if isinstance(record.get("full_suite_runs_avoided", 0), int)
+            if isinstance(record.get("expected_candidates"), int)
         ),
+        "candidates_submitted": sum(
+            int(record["candidates_submitted"])
+            for record in tasks
+            if isinstance(record.get("candidates_submitted"), int)
+        ),
+        "full_suite_runs": sum(
+            int(record["full_suite_runs"])
+            for record in tasks
+            if isinstance(record.get("full_suite_runs"), int)
+        ),
+        "full_suite_runs_skipped": skipped,
+        "selection_events": selection_events,
         "error_count": sum("error" in record for record in tasks),
         "median_duration_seconds": statistics.median(durations) if durations else None,
         "bootstrap_resolved_rate_95ci": _bootstrap_ci(outcomes),
@@ -106,6 +136,29 @@ def _metrics(records: list[dict[str, Any]]) -> dict[str, Any]:
 
 def analyze(records: list[dict[str, Any]]) -> dict[str, Any]:
     combined = _metrics(records)
+    sources = {
+        str(record.get("response_source"))
+        for record in records
+        if record.get("event") == "task_result" and record.get("response_source")
+    }
+    if sources == {"oracle-replay"}:
+        measurement_mode = "oracle-replay"
+        metric_scope = (
+            "Pipeline validation with checked-in oracle/control patches; no model "
+            "inference or provider latency. false_winner_rate and resolved_rate are "
+            "not model-quality measurements, and arm durations are not speed evidence."
+        )
+    elif "recording" in sources:
+        measurement_mode = "provider"
+        metric_scope = (
+            "Replay of recorded provider patches; verify provider/model metadata "
+            "before treating rates or durations as model-quality or speed evidence."
+        )
+    else:
+        measurement_mode = "unknown"
+        metric_scope = "No response_source metadata; interpret rates and durations cautiously."
+    combined["measurement_mode"] = measurement_mode
+    combined["metric_scope"] = metric_scope
     arms = sorted(
         {str(record.get("arm", "unknown")) for record in records if record.get("event") == "task_result"}
     )
@@ -119,6 +172,13 @@ def analyze(records: list[dict[str, Any]]) -> dict[str, Any]:
     race = by_arm.get("racegreen")
     comparison: dict[str, Any] = {}
     if single is not None and race is not None:
+        skipped_delta = {
+            key: _delta(
+                (race.get("full_suite_runs_skipped") or {}).get(key),
+                (single.get("full_suite_runs_skipped") or {}).get(key),
+            )
+            for key in ("cancelled_after_winner", "rejected_before_full", "not_submitted")
+        }
         comparison = {
             "single_vs_racegreen": {
                 "resolved_rate_delta": _delta(
@@ -130,9 +190,11 @@ def analyze(records: list[dict[str, Any]]) -> dict[str, Any]:
                 "median_duration_seconds_delta": _delta(
                     race.get("median_duration_seconds"), single.get("median_duration_seconds")
                 ),
-                "full_suite_runs_avoided_delta": _delta(
-                    race.get("full_suite_runs_avoided"),
-                    single.get("full_suite_runs_avoided"),
+                "full_suite_runs_skipped_delta": skipped_delta,
+                "duration_interpretation": (
+                    "Harness overhead only; replay has no model latency."
+                    if measurement_mode == "oracle-replay"
+                    else "Interpret with provider latency, bootstrap intervals, and cost."
                 ),
             }
         }

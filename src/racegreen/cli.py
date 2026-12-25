@@ -179,6 +179,16 @@ def race(
         "--verification-command",
         help="Full-suite command as whitespace-separated arguments; no shell is used.",
     ),
+    junit_arg: list[str] | None = typer.Option(
+        None,
+        "--junit-arg",
+        help="Repeatable JUnit output argument; use {path} for RaceGreen's report file.",
+    ),  # noqa: B008
+    selection: bool = typer.Option(
+        False,
+        "--selection",
+        help="Enable conservative advisory pytest selection; full-suite confirmation is still required.",
+    ),
     max_full_suite_runs: int | None = typer.Option(None, min=1),
     max_changed_files: int | None = typer.Option(None, "--max-changed-files", min=1),
     max_changed_lines: int | None = typer.Option(None, "--max-changed-lines", min=1),
@@ -296,6 +306,16 @@ def race(
     if configured_verification is None:
         repo_verification = repo_config.get("verification_command")
         configured_verification = repo_verification if isinstance(repo_verification, str) else None
+    configured_junit_args: tuple[str, ...] | None
+    if junit_arg is not None:
+        configured_junit_args = tuple(junit_arg) if junit_arg else None
+    else:
+        repo_junit_args = repo_config.get("junit_args")
+        configured_junit_args = (
+            tuple(repo_junit_args) if isinstance(repo_junit_args, list) else None
+        )
+
+    configured_selection = selection or bool(repo_config.get("selection", False))
 
     configured_full_runs = max_full_suite_runs
     if configured_full_runs is None:
@@ -354,20 +374,25 @@ def race(
             raise typer.Exit(code=2)
     else:
         command = ["pytest", "-q"]
-    verification_config = VerificationConfig(
-        full_suite_command=command,
-        test_command=list(command),
-        use_selection=False,
-        max_full_suite_runs_per_run=configured_full_runs,
-        max_changed_files=configured_changed_files,
-        max_changed_lines=configured_changed_lines,
-        max_patch_bytes=configured_patch_bytes,
-        sandbox=configured_sandbox,
-        sandbox_image=configured_sandbox_image,
-        sandbox_network=configured_sandbox_network,
-        sandbox_memory=configured_sandbox_memory,
-        sandbox_cpus=configured_sandbox_cpus,
-    )
+    try:
+        verification_config = VerificationConfig(
+            full_suite_command=command,
+            test_command=list(command),
+            use_selection=configured_selection,
+            max_full_suite_runs_per_run=configured_full_runs,
+            max_changed_files=configured_changed_files,
+            max_changed_lines=configured_changed_lines,
+            max_patch_bytes=configured_patch_bytes,
+            sandbox=configured_sandbox,
+            sandbox_image=configured_sandbox_image,
+            sandbox_network=configured_sandbox_network,
+            sandbox_memory=configured_sandbox_memory,
+            sandbox_cpus=configured_sandbox_cpus,
+            junit_args=configured_junit_args,
+        )
+    except ValueError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
     if dry_run:
         head = subprocess.run(
             ["git", "-C", str(repository), "rev-parse", "HEAD"],
@@ -419,6 +444,8 @@ def race(
                     "consensus_quorum": configured_quorum,
                     "verification_command": command,
                     "verification_command_available": command_ready,
+                    "junit_args": list(configured_junit_args) if configured_junit_args else None,
+                    "selection": configured_selection,
                     "provider_ready": provider_ready,
                     "external_agent": configured_external,
                     "external_agent_available": external_ready,
@@ -579,6 +606,12 @@ def resume(
     models = [str(model) for model in models] if isinstance(models, list) else None
     artifacts = payload.get("artifacts_root")
     artifacts_root = Path(artifacts) if isinstance(artifacts, str) and artifacts else None
+    junit_args_payload = payload.get("junit_args")
+    junit_arg = (
+        [str(arg) for arg in junit_args_payload]
+        if isinstance(junit_args_payload, list)
+        else []
+    )
 
     race(
         repository=repository,
@@ -602,6 +635,7 @@ def resume(
             else None
         ),
         verification_command=verification_command,
+        junit_arg=junit_arg,
         max_full_suite_runs=(
             int(payload["max_full_suite_runs"])
             if isinstance(payload.get("max_full_suite_runs"), int)

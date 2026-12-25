@@ -132,6 +132,60 @@ def _candidate_count(arm: str) -> int:
     return 1 if arm in {"single", "full_suite_only"} else 2
 
 
+SKIP_CATEGORIES = ("cancelled_after_winner", "rejected_before_full", "not_submitted")
+
+
+def _skip_breakdown(
+    events: list[dict[str, Any]], *, expected_candidates: int
+) -> tuple[int, dict[str, int]]:
+    """Attribute every expected candidate slot to a full run or a skip cause.
+
+    The four outcomes (full run, cancelled, rejected before full, not submitted)
+    are mutually exclusive and sum to ``expected_candidates``.
+    """
+    submitted_ids: set[str] = set()
+    rejected_ids: set[str] = set()
+    for event in events:
+        name = event.get("event")
+        candidate_id = event.get("candidate_id")
+        if not isinstance(candidate_id, str) or not candidate_id:
+            continue
+        if name == "candidate_submitted":
+            submitted_ids.add(candidate_id)
+        elif name == "candidate_rejected" or (
+            name == "prefilter_finished" and event.get("accepted") is False
+        ):
+            rejected_ids.add(candidate_id)
+
+    full_ids: set[str] = set()
+    cancelled_ids: set[str] = set()
+    for event in events:
+        candidate_id = event.get("candidate_id")
+        if not isinstance(candidate_id, str) or candidate_id not in submitted_ids:
+            continue
+        name = event.get("event")
+        if name == "verification_finished" and event.get("stage") == "full":
+            full_ids.add(candidate_id)
+        elif (
+            name == "candidate.cancelled"
+            and event.get("reason") == "winner_already_confirmed"
+        ):
+            cancelled_ids.add(candidate_id)
+
+    cancelled_ids -= full_ids
+    rejected_ids -= submitted_ids | full_ids | cancelled_ids
+    rejected_before_full = (submitted_ids - full_ids - cancelled_ids) | rejected_ids
+    not_submitted = max(
+        expected_candidates - len(submitted_ids) - len(rejected_ids), 0
+    )
+    breakdown = {
+        "cancelled_after_winner": len(cancelled_ids),
+        "rejected_before_full": len(rejected_before_full),
+        "not_submitted": not_submitted,
+    }
+    return len(full_ids), breakdown
+
+
 class _ReplayProvider:
     """Replay one immutable patch through the normal agent tool loop.
 
@@ -182,15 +236,19 @@ def _record(
     provider: str,
     responses: Path | None,
     patch_hash: str | None,
-    candidate_count: int,
+    expected_candidates: int,
+    candidates_submitted: int,
     selected_passed: bool,
     winner_declared: bool,
     held_out_passed: bool,
     full_runs: int,
+    full_suite_runs_skipped: dict[str, int],
+    selection_events: dict[str, int],
     started: float,
 ) -> dict[str, Any]:
     return {
         "event": "task_result",
+        "task_result_schema": 2,
         "arm": arm,
         "task_id": task["task_id"],
         "control": bool(task["control"]),
@@ -207,7 +265,8 @@ def _record(
         "environment": _fingerprint(),
         "response_source": "recording" if responses else "oracle-replay",
         "patch_hash": patch_hash,
-        "candidate_count": candidate_count,
+        "expected_candidates": expected_candidates,
+        "candidates_submitted": candidates_submitted,
         "selected_passed": selected_passed,
         "winner_declared": winner_declared,
         "held_out_passed": held_out_passed if winner_declared else None,
@@ -217,7 +276,8 @@ def _record(
             time.monotonic() - started if winner_declared and held_out_passed else None
         ),
         "full_suite_runs": full_runs,
-        "full_suite_runs_avoided": max(candidate_count - full_runs, 0),
+        "full_suite_runs_skipped": dict(full_suite_runs_skipped),
+        "selection_events": dict(selection_events),
         "duration_seconds": time.monotonic() - started,
     }
 
@@ -368,16 +428,33 @@ def _run_pipeline_case(
                 events = EventStore(Path(str(events_path))).replay()
             except Exception:
                 events = []
-        full_runs = sum(
-            1
-            for event in events
-            if event.get("event") == "verification_finished"
-            and event.get("stage") == "full"
+        full_runs, skipped = _skip_breakdown(
+            events, expected_candidates=candidate_count
+        )
+        candidates_submitted = sum(
+            1 for event in events if event.get("event") == "candidate_submitted"
         )
         selected_passed = any(
             event.get("event") == "prefilter_finished" and event.get("accepted") is True
             for event in events
         )
+        selection_events = {
+            "advisory_runs": sum(
+                1 for event in events if event.get("event") == "selection_finished"
+            ),
+            "advisory_failures": sum(
+                1
+                for event in events
+                if event.get("event") == "selection_finished"
+                and event.get("status") == "advisory_failed"
+            ),
+            "fallbacks": sum(
+                1
+                for event in events
+                if event.get("event") == "selection_fallback"
+                and event.get("selection_method") != "disabled"
+            ),
+        }
         winner = summary.get("winner")
         winner_declared = bool(winner) and summary.get("state") == "completed"
         held_out_passed = False
@@ -403,11 +480,14 @@ def _run_pipeline_case(
                 if winner_declared and isinstance(winner, dict) and winner.get("patch_hash")
                 else patch_hash
             ),
-            candidate_count=candidate_count,
+            expected_candidates=candidate_count,
+            candidates_submitted=candidates_submitted,
             selected_passed=selected_passed,
             winner_declared=winner_declared,
             held_out_passed=held_out_passed,
             full_runs=full_runs,
+            full_suite_runs_skipped=skipped,
+            selection_events=selection_events,
             started=started,
         )
     finally:
@@ -483,9 +563,11 @@ def _run_fixture_benchmark(
                     full_passed = False
                     held_out_passed = False
                     patch_hash = None
+                    candidates_submitted = 0
                     if patch is not None and patch.is_file():
                         patch_hash = hashlib.sha256(patch.read_bytes()).hexdigest()
                         selected_passed = _apply_patch(task_root, patch)
+                        candidates_submitted = int(selected_passed)
                         if selected_passed or arm == "full_suite_only":
                             full_runs = 1
                             full_passed, _ = _test(
@@ -503,6 +585,13 @@ def _run_fixture_benchmark(
                     # actually passed. Applying a patch or passing selected
                     # tests is insufficient.
                     winner_declared = full_runs > 0 and full_passed
+                    skipped = dict.fromkeys(SKIP_CATEGORIES, 0)
+                    skipped["not_submitted"] = max(
+                        candidate_count - candidates_submitted, 0
+                    )
+                    skipped["rejected_before_full"] = max(
+                        candidates_submitted - full_runs, 0
+                    )
                     record = _record(
                         task=task,
                         arm=arm,
@@ -511,11 +600,16 @@ def _run_fixture_benchmark(
                         provider=provider,
                         responses=responses,
                         patch_hash=patch_hash,
-                        candidate_count=candidate_count,
+                        expected_candidates=candidate_count,
+                        candidates_submitted=candidates_submitted,
                         selected_passed=selected_passed,
                         winner_declared=winner_declared,
                         held_out_passed=held_out_passed,
                         full_runs=full_runs,
+                        full_suite_runs_skipped=skipped,
+                        selection_events=dict.fromkeys(
+                            ("advisory_runs", "advisory_failures", "fallbacks"), 0
+                        ),
                         started=started,
                     )
                     stream.write(json.dumps(record, sort_keys=True) + "\n")

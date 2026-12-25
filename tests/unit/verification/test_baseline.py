@@ -1,4 +1,4 @@
-from racegreen.verification.baseline import BaseBaseline, baseline_is_usable
+from racegreen.verification.baseline import BaseBaseline, _key, baseline_is_usable
 from racegreen.verification.junit import JUnitSummary
 
 
@@ -32,3 +32,11 @@ def test_baseline_is_usable_requires_junit_and_tests() -> None:
 def test_baseline_is_usable_rejects_unexplained_command_failure() -> None:
     assert not baseline_is_usable(_baseline(returncode=1))
     assert baseline_is_usable(_baseline(returncode=1, failures=1))
+
+
+def test_baseline_cache_key_includes_junit_arguments(tmp_path) -> None:
+    common = (tmp_path, "a" * 40, ["bun", "test"], "env", "none")
+
+    assert _key(*common) != _key(
+        *common, junit_args=("--reporter-outfile={path}",)
+    )

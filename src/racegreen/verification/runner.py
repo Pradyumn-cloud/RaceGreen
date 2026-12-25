@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import platform
 import shutil
 import subprocess
@@ -171,7 +172,11 @@ class VerificationRunner:
         )
 
     @staticmethod
-    def _git(args: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+    def _git(
+        args: list[str],
+        cwd: Path | None = None,
+        env: dict[str, str] | None = None,
+    ) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [
                 "git",
@@ -182,6 +187,7 @@ class VerificationRunner:
                 *args,
             ],
             cwd=str(cwd) if cwd is not None else None,
+            env=env,
             capture_output=True,
             text=True,
             timeout=120,
@@ -246,8 +252,10 @@ class VerificationRunner:
                     candidate_id=candidate_id,
                     **data,
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                raise RuntimeError(
+                    f"Unable to persist verification event {event}"
+                ) from exc
 
         def result(
             status: str,
@@ -304,7 +312,12 @@ class VerificationRunner:
                 )
             return payload
 
-        emit("verification_started", stage="snapshot", patch_path=str(patch_path))
+        emit(
+            "verification_started",
+            stage="snapshot",
+            patch_path=str(patch_path),
+            submitted_changed_paths=list(changed_paths),
+        )
         if self.cancel_event.is_set():
             return result(
                 "cancelled",
@@ -355,7 +368,15 @@ class VerificationRunner:
             )
         full_cmd = list(self.config.full_suite_command)
         try:
-            baseline = get_baseline(repo, base_commit, full_cmd, env_fp, self.sandbox)
+            junit_args = self.config.junit_args
+            baseline = get_baseline(
+                repo,
+                base_commit,
+                full_cmd,
+                env_fp,
+                self.sandbox,
+                junit_args,
+            )
             if baseline is None:
                 baseline = build_baseline(
                     repo,
@@ -366,6 +387,7 @@ class VerificationRunner:
                     timeout=self.config.baseline_timeout_seconds,
                     sandbox=self.sandbox,
                     cancel_event=self.cancel_event,
+                    junit_args=junit_args,
                 )
         except Exception as exc:
             return result(
@@ -443,7 +465,42 @@ class VerificationRunner:
                     classification="deterministic",
                     reason="patch_apply_mismatch",
                 )
-            diff = self._git(["diff", "--name-only", "HEAD"], checkout)
+            git_env = {
+                key: value
+                for key, value in os.environ.items()
+                if not key.upper().startswith("GIT_")
+            }
+            # Keep host Git redirects and configured filters out of staging.
+            git_env["GIT_CONFIG_NOSYSTEM"] = "1"
+            git_env["GIT_CONFIG_GLOBAL"] = os.devnull
+            staged = self._git(["add", "-A", "-f"], checkout, env=git_env)
+            if staged.returncode != 0:
+                return result(
+                    "rejected",
+                    "apply",
+                    classification="infra",
+                    reason="unable_to_stage_patch",
+                )
+            diff = subprocess.run(
+                [
+                    "git",
+                    "-c",
+                    "core.autocrlf=false",
+                    "-c",
+                    "core.eol=lf",
+                    "diff",
+                    "--cached",
+                    "--name-only",
+                    "-z",
+                    "--no-renames",
+                    "HEAD",
+                ],
+                cwd=str(checkout),
+                env=git_env,
+                capture_output=True,
+                timeout=120,
+                check=False,
+            )
             if diff.returncode != 0:
                 return result(
                     "rejected",
@@ -452,7 +509,7 @@ class VerificationRunner:
                     reason="unable_to_inspect_patch",
                 )
             applied_paths = tuple(
-                line for line in diff.stdout.splitlines() if line.strip()
+                os.fsdecode(path) for path in diff.stdout.split(b"\0") if path
             )
             if not applied_paths:
                 return result(
@@ -461,9 +518,8 @@ class VerificationRunner:
                     classification="deterministic",
                     reason="empty_patch",
                 )
-            # The applied patch is authoritative. A stale caller-provided path
-            # list must never hide files that the patch actually changes.
-            effective_paths = applied_paths or changed_paths
+            # The applied tree is authoritative, including ignored additions.
+            effective_paths = applied_paths
             changed_files = len(effective_paths)
             changed_lines = _patch_changed_lines(patch_bytes)
             if (
@@ -495,16 +551,17 @@ class VerificationRunner:
                     },
                 )
 
-            # 3. Optional conservative selection. It can reject early, but it
-            #    can never declare a winner.
+            # 3. Optional conservative, advisory selection. It can never reject
+            #    a candidate or declare a winner; full-suite confirmation below
+            #    remains the sole authority.
             target_cmd = list(self.config.test_command or [])
             target_tests_passed = False
-            selection = self.selector.select(effective_paths)
+            selection = self.selector.select(effective_paths, checkout=checkout)
             if target_cmd and not selection.use_full_suite and selection.selected_tests:
                 junit_sel = checkout / ".racegreen-selected-junit.xml"
                 _prepare_output(junit_sel)
                 cmd_sel = with_junit_output(
-                    target_cmd, Path(junit_sel.name)
+                    target_cmd, Path(junit_sel.name), junit_args=junit_args
                 ) + list(selection.selected_tests)
                 rc_sel, out_sel, err_sel, dur_sel = self._run_cmd(
                     cmd_sel,
@@ -521,30 +578,39 @@ class VerificationRunner:
                             env,
                             self.config.timeout_selected_seconds or 300.0,
                         )
-                    if rc_sel != 0:
-                        return result(
-                            "rejected",
-                            "selected",
-                            classification=classify(rc_sel, out_sel, err_sel).value,
-                            reason="selected_tests_failed",
-                        )
-                target_tests_passed = True
-                emit(
-                    "verification_finished",
-                    status="passed",
-                    stage="selected",
-                    duration_seconds=round(dur_sel, 3),
-                    selection_method=selection.selection_method,
+                advisory_status = "passed" if rc_sel == 0 else "advisory_failed"
+                advisory_class = (
+                    classify(rc_sel, out_sel, err_sel).value if rc_sel != 0 else None
                 )
+                emit(
+                    "selection_finished",
+                    status=advisory_status,
+                    advisory=True,
+                    selection_method=selection.selection_method,
+                    selected_count=len(selection.selected_tests),
+                    total_test_files=selection.total_test_files,
+                    classification=advisory_class,
+                    duration_seconds=round(dur_sel, 3),
+                )
+                # An advisory failure broadens verification instead of
+                # rejecting a potentially correct candidate.
+                target_tests_passed = rc_sel == 0
                 emit("candidate.confirming", state="confirming", patch_hash=patch_hash)
             elif baseline.failing_tests and target_cmd and target_cmd != full_cmd:
+                emit(
+                    "selection_fallback",
+                    selection_method=selection.selection_method,
+                    miss_reason=selection.miss_reason,
+                )
                 # A configured target-test command is the F2P signal when the
                 # base commit already has unrelated failures. It cannot
                 # declare a winner by itself; the full suite below still must
                 # retain no new failures.
                 junit_target = checkout / ".racegreen-target-junit.xml"
                 _prepare_output(junit_target)
-                cmd_target = with_junit_output(target_cmd, Path(junit_target.name))
+                cmd_target = with_junit_output(
+                    target_cmd, Path(junit_target.name), junit_args=junit_args
+                )
                 rc_target, out_target, err_target, dur_target = self._run_cmd(
                     cmd_target,
                     str(checkout),
@@ -577,6 +643,12 @@ class VerificationRunner:
                     duration_seconds=round(dur_target, 3),
                 )
                 emit("candidate.confirming", state="confirming", patch_hash=patch_hash)
+            else:
+                emit(
+                    "selection_fallback",
+                    selection_method=selection.selection_method,
+                    miss_reason=selection.miss_reason,
+                )
 
             # 4. Full-suite confirmation with baseline comparison.
             timeout_full = self.config.timeout_full_seconds or 1800.0
@@ -592,7 +664,9 @@ class VerificationRunner:
                     )
                 junit_full = checkout / ".racegreen-full-junit.xml"
                 _prepare_output(junit_full)
-                cmd_full = with_junit_output(full_cmd, Path(junit_full.name))
+                cmd_full = with_junit_output(
+                    full_cmd, Path(junit_full.name), junit_args=junit_args
+                )
                 emit("candidate.confirming", state="confirming", patch_hash=patch_hash)
                 rc, out, err, duration = self._run_cmd(
                     cmd_full, str(checkout), env, timeout_full

@@ -14,7 +14,9 @@ covered by a model claim; it needs an implementation and an executable check.
 | Artifact path authority | `storage/security.py` | `tests/unit/storage/test_db.py` and `tests/unit/test_dashboard.py` |
 | Terminal output sanitization | `storage/security.py` | `tests/unit/storage/test_db.py` |
 | Bounded cancellation | `scheduler/cancellation.py` | `tests/unit/scheduler/test_cancellation.py` |
-| Provider error handling | `agent/provider.py` | `tests/unit/test_provider.py` |
+| Provider error handling, explicit User-Agent, bounded retries, quota classification | `agent/provider.py` | `tests/unit/test_provider.py` |
+| Strict OpenAI-compatible tool-call message shape | `agent/runner.py`, `agent/provider.py` | `tests/unit/test_agent.py`, `tests/unit/test_provider.py` |
+| Auto-snapshot when final response has no tool calls | `agent/runner.py` | `tests/unit/test_agent.py` |
 | No-API demonstration | `cli.py` and demo fixtures | `tests/unit/test_demo.py` |
 | Clean installation | `.github/workflows/ci.yml` | CI workflow |
 | Path authority property checks | `storage/security.py` | `tests/unit/test_release_hardening.py` |

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from .junit import validate_junit_args
+
 
 @dataclass(frozen=True)
 class VerificationConfig:
@@ -30,9 +32,14 @@ class VerificationConfig:
     sandbox_network: str = "none"
     sandbox_memory: str | None = None
     sandbox_cpus: str | None = None
+    junit_args: tuple[str, ...] | None = None
 
     def __post_init__(self) -> None:
         if self.full_suite_command is None:
             object.__setattr__(self, "full_suite_command", ["pytest", "-q"])
         if self.test_command is None:
             object.__setattr__(self, "test_command", list(self.full_suite_command))
+        if self.junit_args is not None:
+            args = tuple(self.junit_args)
+            validate_junit_args(args)
+            object.__setattr__(self, "junit_args", args)

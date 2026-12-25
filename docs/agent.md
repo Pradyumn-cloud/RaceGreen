@@ -95,6 +95,16 @@ export MY_PROVIDER_KEY="your-key"
 Remote provider URLs must use HTTPS. Use the exact model identifier accepted
 by the provider.
 
+Requests and provider probes send an explicit `User-Agent: racegreen/<version>`
+header so Cloudflare-protected OpenAI-compatible endpoints do not reject the
+default Python urllib signature. HTTP 429 and transient 5xx responses are
+retried at most three times with deterministic bounded backoff (up to 10 s
+total wait), honoring `Retry-After` when it fits that cap. Daily token quota
+exhaustion and long `Retry-After` windows stop immediately rather than sleeping
+past the agent budget, and persist `agent_failed` with
+`error_type: provider_rate_limited`, `quota_exhausted`, `retry_after_seconds`,
+and `attempts`.
+
 ### xAI or another compatible provider
 
 ```bash
@@ -197,7 +207,7 @@ uv run racegreen init --config "$HOME/.config/racegreen/config.json"
 `init` refuses to overwrite an existing file. Credentials still belong in
 protected environment injection, not this file.
 
-## 5. Offline demo
+## 6. Offline demo
 
 The demo requires no provider, API key, or network:
 
@@ -222,7 +232,7 @@ uv run racegreen demo \
 The demo validates SQLite trace storage and report rendering. It does not
 measure agent quality or provider behavior.
 
-## 6. Run one coding agent
+## 7. Run one coding agent
 
 Run against a clean, trusted repository:
 
@@ -253,7 +263,14 @@ The command:
 
 The source repository is not automatically changed.
 
-## 7. Run a multi-agent race
+If the model ends with a plain-text response after making edits instead of
+calling `submit_candidate`, RaceGreen conservatively freezes the worktree diff
+as a candidate (`candidate_submitted.submission_reason: text_final_snapshot`).
+An unchanged worktree finishes `COMPLETED` with no candidate. Auto-submitted
+candidates go through the same pre-filters and mandatory full-suite
+confirmation; they are never treated as confirmed by the text response alone.
+
+## 8. Run a multi-agent race
 
 ```bash
 uv run racegreen race /path/to/repository \
@@ -289,6 +306,14 @@ rotation. `--hedge-delay` staggers agent starts without changing verification.
 Press `Ctrl+C` to request cancellation; the process tree is terminated and late
 candidates are rejected.
 
+`--selection` (off by default; also configurable as `selection: true` in repo
+config) enables conservative, advisory pytest selection: changed Python modules
+are mapped to test files via mirrored paths and static import analysis, with a
+full-suite fallback for any config, dependency, test-file, unmapped, unsafe, or
+cost-gated change. Selected tests are only an advisory signal — a failure there
+broadens verification rather than rejecting a candidate, and full-suite
+confirmation is still mandatory.
+
 A successful candidate always requires configured full-suite confirmation;
 selected tests, agent claims, or model review cannot declare a winner by
 themselves. Verification rejects missing JUnit output, new failures relative to
@@ -318,9 +343,10 @@ uv run racegreen winner branch RUN_ID --repository /path/to/repository
 uv run racegreen winner apply RUN_ID --repository /path/to/repository
 ```
 
-`winner branch` creates the branch `racegreen/RUN_ID`. `winner apply` refuses a
-target whose state changed since the captured base commit and defaults to a
-reviewable patch or branch rather than modifying the user's current branch.
+`winner branch` creates the branch `racegreen/RUN_ID/winner`, separate from the
+per-agent `racegreen/RUN_ID/agent-N` branches. `winner apply` refuses a target
+whose state changed since the captured base commit and defaults to a reviewable
+patch or branch rather than modifying the user's current branch.
 
 An external agent command can replace the built-in provider loop:
 
@@ -348,7 +374,7 @@ Only the disposable verification checkout is mounted, at `/work`. The default
 network is `none`, the root filesystem is read-only, and `/tmp` is writable.
 The image must contain the test runtime and dependencies.
 
-## 8. Database and run inspection
+## 9. Database and run inspection
 
 The SQLite database is created automatically. The default is:
 
@@ -400,7 +426,7 @@ uv run racegreen db ingest /path/to/events.jsonl --database "$DB"
 The database is the runtime source of truth. JSONL is an event export or
 compatibility input, not a second authoritative store.
 
-## 9. Events and reports
+## 10. Events and reports
 
 List events:
 
@@ -442,7 +468,7 @@ uv run racegreen report RUN_ID \
 The report treats agent and test output as untrusted text. Do not serve
 artifacts as executable web content.
 
-## 10. Replay events
+## 11. Replay events
 
 Replay an event file without contacting a provider:
 
@@ -452,7 +478,7 @@ uv run racegreen-replay show /path/to/events.jsonl
 
 Output is sanitized for terminal control and escape sequences.
 
-## 11. Cleanup
+## 12. Cleanup
 
 List RaceGreen-owned run directories:
 
@@ -473,7 +499,7 @@ uv run racegreen clean \
 Cleanup only removes direct child directories containing RaceGreen's ownership
 marker. It does not remove source repositories or arbitrary directories.
 
-## 12. Synthetic benchmark
+## 13. Synthetic benchmark
 
 Estimate provider cost and wall time:
 
@@ -528,9 +554,14 @@ uv run python scripts/analyze_results.py \
 ```
 
 Analysis reports metrics per arm, bootstrap confidence intervals, false-winner
-counts, full-suite runs avoided, and a single-agent comparison. Held-out tests
-are applied to a fresh repository only after a winner is confirmed, so a
-visible-suite pass is not counted as a resolved task.
+counts, an attributed breakdown of skipped full-suite runs
+(`cancelled_after_winner`, `rejected_before_full`, `not_submitted`), advisory
+selection events, and a single-agent comparison. Held-out tests are applied to a
+fresh repository only after a winner is confirmed, so a visible-suite pass is
+not counted as a resolved task. The `task_result_schema: 2` record format
+replaces the older ambiguous `full_suite_runs_avoided` aggregate with this
+breakdown; older JSONL files do not contain the breakdown and cannot be
+retroactively attributed.
 
 Replay recorded candidate responses:
 
@@ -549,7 +580,7 @@ an LLM performance result. Provider-backed pilot and final benchmark runs
 must record the exact model, provider, date, task-list hash, response policy,
 latency, failures, and cost.
 
-## 13. Development checks
+## 14. Development checks
 
 Run the full supported suite in WSL:
 
@@ -565,7 +596,7 @@ The repository CI also runs the demo and Gitleaks. Do not commit generated
 `.bench` results, local databases, credentials, or provider response
 recordings.
 
-## 14. Common failures
+## 15. Common failures
 
 ### `RACEGREEN_MODEL must be set`
 
@@ -589,5 +620,31 @@ filesystem, such as `$HOME/.racegreen`.
 
 ### Provider timeout or rate limit
 
-Reduce agent concurrency, lower the run budget, verify provider limits, and
-record the failure. Do not claim a benchmark result from incomplete runs.
+Transient 429/5xx responses are retried within a bounded backoff. For
+`error_type: provider_rate_limited` with `quota_exhausted: true`, wait for the
+provider's `retry_after_seconds` (or rotate the billing/quota), then reduce
+agent concurrency, lower the run budget, verify provider limits, and record the
+failure. Do not claim a benchmark result from incomplete runs.
+
+### No confirmed winner (`state: exhausted`)
+
+`EXHAUSTED` means no candidate received full-suite confirmation. It is a valid
+outcome, not a successful race. Check the event trace in order:
+
+```bash
+uv run racegreen events list RUN_ID --database "$DB"
+```
+
+- `agent_failed` — the provider or tool loop failed (for example,
+  `provider_rate_limited` or missing `tool_call_id` support).
+- `candidate_rejected` — the patch failed a pre-filter (such as
+  `test_file_change` or size limits) or full-suite confirmation.
+- `candidate_submitted` with `submission_reason: text_final_snapshot` — the
+  model ended with prose after editing; RaceGreen froze the worktree, which
+  still had to pass full-suite confirmation.
+- No candidate events — the agent never submitted a patch. Small local models
+  often fail tool-call formatting or overwrite files; consider a stronger model
+  with tool-use support and a task with one clear failing test.
+
+Use `racegreen run-show RUN_ID` and `racegreen report RUN_ID` for the persisted
+summary, but the event trace is the authoritative explanation.

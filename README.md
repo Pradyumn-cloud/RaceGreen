@@ -67,7 +67,7 @@ test commands are not trusted. See [SECURITY.md](SECURITY.md).
 | Resume | `racegreen resume <run-id>` | Starts a new attempt from the recorded base commit without reusing old worktrees or candidates |
 | Winner inspection | `racegreen winner show <run-id>` | Shows the durable winner and its full-suite evidence |
 | Winner export | `racegreen winner export <run-id> --output winner.patch` | Exports the verified patch without modifying the target repository |
-| Review branch | `racegreen winner branch <run-id> --repository <repo>` | Creates a `racegreen/<run-id>` branch containing the verified patch |
+| Review branch | `racegreen winner branch <run-id> --repository <repo>` | Creates a `racegreen/<run-id>/winner` branch containing the verified patch |
 | Explicit apply | `racegreen winner apply <run-id> --repository <repo>` | Applies the winner only after a fresh target-state check and confirmation |
 | Run history | `racegreen runs` | Lists persisted runs from SQLite |
 | Run detail | `racegreen run-show <run-id>` | Shows the persisted run snapshot and projections |
@@ -170,7 +170,47 @@ racegreen init --repo .
 Local values override global values. Files containing credential-looking keys
 are rejected.
 
+JUnit output arguments can be configured for non-pytest test runners in
+`.racegreen/config.json`, or repeated with `--junit-arg`:
+
+```json
+{
+  "verification_command": "bun test",
+  "junit_args": [
+    "--reporter=junit",
+    "--reporter-outfile={path}"
+  ]
+}
+```
+
+The equivalent CLI options can be repeated:
+
+```bash
+racegreen race /path/to/repository "Fix the failing test" \
+  --verification-command "bun test" \
+  --junit-arg=--reporter=junit \
+  --junit-arg=--reporter-outfile={path}
+```
+
+RaceGreen appends these arguments to the baseline, selected-test, target-test,
+and full-suite commands. Exactly one `{path}` placeholder is required as an
+argument or as the value of a `--option={path}` argument; RaceGreen substitutes
+a relative JUnit filename inside its disposable checkout. Without
+`junit_args`, the existing pytest `--junitxml` behavior is unchanged. These
+arguments are recorded as run configuration and command evidence; do not put
+credentials in them.
+
 ## Run a verified race
+
+Before your first race, check these three prerequisites:
+
+1. The target repository is a Git checkout with no uncommitted changes (unless you
+   explicitly pass `--allow-dirty`).
+2. Your verification command produces JUnit XML. `pytest -q` does by default;
+   other runners need `junit_args` or repeated `--junit-arg`, as shown above.
+3. `racegreen provider-test` succeeds and the provider has enough quota for the
+   configured agents and budget. Running `racegreen race ... --dry-run` checks
+   readiness without starting agents.
 
 ```bash
 racegreen race /path/to/repository "Fix the failing parser test" \
@@ -335,8 +375,8 @@ racegreen winner apply <run-id> --repository /path/to/repository
 
 - `winner show` requires complete full-suite evidence.
 - `winner export` writes the verified patch without touching the target.
-- `winner branch` creates the branch `racegreen/<run-id>` in the target
-  repository.
+- `winner branch` creates the branch `racegreen/<run-id>/winner` in the target
+  repository, separate from the per-agent `racegreen/<run-id>/agent-N` branches.
 - `winner apply` re-checks the target HEAD against the captured base commit and
   asks for confirmation unless `--yes` is supplied.
 - `--require-approval` prevents automatic winner export during the race.
@@ -585,18 +625,29 @@ uv run python scripts/benchmark.py --split dev --engine fixture \
   --output .bench/fixture-dev.jsonl
 ```
 
-The recorded development-split replay contains 192 records: 24 development tasks
-across eight arms, including 144 repair records and 48 controls. Every arm
-resolved all 18 repair tasks per arm (`resolved_rate = 1.0`) with
-`false_winner_rate = 0.0`. The harness recorded 145 full-suite runs avoided and a
-median duration of 10.98 seconds.
+The earlier recorded development-split replay contains 192 records: 24
+development tasks across eight arms, including 144 repair records and 48
+controls. Every arm resolved all 18 repair tasks per arm (`resolved_rate = 1.0`)
+with `false_winner_rate = 0.0`, and the overall median duration was 10.98
+seconds.
 
 This is an offline/oracle replay that validates the pipeline, event,
-confirmation, and arbitration protocols. It is not a live-model quality
-measurement. The development split is not the held-out test split, provider cost
-is not measured by the replay, and the Docker sandbox was unit-tested but not
-exercised against a live Docker daemon in the recorded benchmark. See
+confirmation, and arbitration protocols against checked-in patches. It has no
+model inference: `false_winner_rate = 0.0` is **not** a model-quality result and
+the replay shows **no speed gain** (`racegreen` median 11.67s vs `single` 10.70s).
+The old `full_suite_runs_avoided` aggregate (145) is withdrawn because it mixed
+cancellation, early rejections, and unsubmitted control candidates; the
+regenerated `task_result_schema: 2` replay reports an event-derived breakdown
+instead: 215 full-suite runs, 72 `rejected_before_full`, 49 `not_submitted`,
+and 0 `cancelled_after_winner` across 336 expected candidates.
+The development split is not the held-out test split, provider cost is not
+measured by the replay, and the Docker sandbox was unit-tested but not exercised
+against a live Docker daemon in the recorded benchmark. See
 [docs/benchmark.md](docs/benchmark.md) for the full protocol and limitations.
+
+Test selection (`--selection`, off by default) is conservative and advisory: it
+maps changed Python modules to pytest files and falls back to the full suite on
+any unsupported mapping, but never rejects a candidate or declares a winner.
 
 ## Project status
 
@@ -616,7 +667,6 @@ Known follow-up work is tracked in [upcoming.md](upcoming.md).
 - [docs/traceability.md](docs/traceability.md) - requirement-to-check audit
   index.
 - [SECURITY.md](SECURITY.md) - security model and deployment guidance.
-- [CONTRIBUTING.md](CONTRIBUTING.md) - contribution workflow.
 - [AGENTS.md](AGENTS.md) - engineering requirements for this repository.
 - [CHANGELOG.md](CHANGELOG.md) - release notes.
 

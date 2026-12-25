@@ -95,6 +95,17 @@ def test_repo_config_validates_known_types(tmp_path: Path) -> None:
         load_repo_config(repository)
 
 
+def test_repo_config_validates_junit_args_as_string_array(tmp_path: Path) -> None:
+    repository = tmp_path / "repo"
+    repository.mkdir()
+    path = repo_config_path(repository)
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"junit_args": ["--reporter-outfile={path}", 1]}), encoding="utf-8")
+
+    with pytest.raises(TypeError, match="junit_args must be a list of strings"):
+        load_repo_config(repository)
+
+
 def test_default_config_path_honors_explicit_override(tmp_path: Path, monkeypatch) -> None:
     target = tmp_path / "custom.json"
     monkeypatch.setenv("RACEGREEN_CONFIG", str(target))
